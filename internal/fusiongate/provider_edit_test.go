@@ -173,6 +173,21 @@ func TestEditProviderProtocolPolicy(t *testing.T) {
 	if policy != "auto" || preference != "responses,messages" {
 		t.Fatalf("policy=%q preference=%q", policy, preference)
 	}
+	rec = patchProviderForTest(t, a, id, `{"output_mode":"stream"}`)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("output status=%d body=%s", rec.Code, rec.Body.String())
+	}
+	var outputMode string
+	if err := a.db.QueryRow(`SELECT output_mode FROM providers WHERE id=?`, id).Scan(&outputMode); err != nil {
+		t.Fatal(err)
+	}
+	if outputMode != "stream" {
+		t.Fatalf("output_mode=%q", outputMode)
+	}
+	rec = patchProviderForTest(t, a, id, `{"output_mode":"sse"}`)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "output_mode must be auto, stream, or json") {
+		t.Fatalf("invalid output status=%d body=%s", rec.Code, rec.Body.String())
+	}
 	for _, body := range []string{`{"protocol_policy":"random"}`, `{"protocol_preference":"responses,bogus"}`, `{"protocol_policy":"fixed","protocol_preference":""}`, `{"protocol_policy":"fixed","protocol_preference":"responses,messages"}`, `{"type":"claude_oauth","protocol_policy":"fixed","protocol_preference":"messages"}`} {
 		rec := patchProviderForTest(t, a, id, body)
 		if rec.Code != http.StatusBadRequest {

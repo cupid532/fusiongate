@@ -289,8 +289,13 @@ func (h *HealthChecker) probeProviderMode(ctx context.Context, providerID int64,
 	if probeProtocol == "unsupported" {
 		return healthCheckResult{Status: "unsupported", Mode: mode, Model: probeModel, Error: "model does not support the configured upstream protocol"}
 	}
-	endpoint := h.buildProbeEndpoint(p, probeModel)
-	req, err := h.buildProbeRequest(ctx, p, endpoint, reqBody)
+	var req *http.Request
+	if p.Type == geminiOAuthProviderType {
+		req, err = h.buildRouteProbeRequest(ctx, p, probeModel, "", "Hi")
+	} else {
+		endpoint := h.buildProbeEndpoint(p, probeModel)
+		req, err = h.buildProbeRequest(ctx, p, endpoint, reqBody)
+	}
 	if err != nil {
 		return healthCheckResult{Status: "config_error", Mode: mode, Model: probeModel, Error: err.Error()}
 	}
@@ -453,8 +458,8 @@ func (h *HealthChecker) buildRouteProbeRequest(ctx context.Context, p discoveryP
 	if selected == protocolMessages || protocol == opencodeProtocolAnthropic {
 		endpoint = "/v1/messages"
 		body = map[string]any{"model": model, "messages": []map[string]string{{"role": "user", "content": prompt}}, "temperature": 0, "max_tokens": 32}
-	} else if p.Type == "gemini" || protocol == opencodeProtocolGemini {
-		endpoint = "/v1beta/models/" + url.PathEscape(model) + ":generateContent"
+	} else if p.Type == "gemini" || p.Type == geminiOAuthProviderType || protocol == opencodeProtocolGemini {
+		endpoint = geminiOAuthModelPath(strings.TrimPrefix(model, "models/"), "generateContent")
 		if protocol == opencodeProtocolGemini {
 			endpoint = "/v1/models/" + url.PathEscape(model) + ":generateContent"
 		}
@@ -489,7 +494,9 @@ func (h *HealthChecker) buildRouteProbeRequest(ctx context.Context, p discoveryP
 		return nil, err
 	}
 	req.Header.Set("Content-Type", "application/json")
-	setDiscoveryAuth(req, p)
+	if err := setDiscoveryAuth(req, p); err != nil {
+		return nil, err
+	}
 	req.Header.Set("Accept", "application/json")
 	if p.Type == "codex_oauth" || selected == protocolResponses {
 		req.Header.Set("Accept", "text/event-stream")
@@ -530,7 +537,7 @@ func extractProbeContent(providerType, model, capabilities string, body []byte) 
 		}
 		return content, nil
 	}
-	if providerType == "gemini" || protocol == opencodeProtocolGemini {
+	if providerType == "gemini" || providerType == geminiOAuthProviderType || protocol == opencodeProtocolGemini {
 		candidates := anySlice(data["candidates"])
 		if len(candidates) > 0 {
 			candidate, _ := candidates[0].(map[string]any)

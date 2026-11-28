@@ -1,6 +1,7 @@
 package fusiongate
 
 import (
+	"bufio"
 	"bytes"
 	"compress/gzip"
 	"context"
@@ -693,22 +694,32 @@ func (run *inferenceRun) attempt(w http.ResponseWriter, r *http.Request, z resol
 		}
 	}
 	stream := run.stream
-	// The ChatGPT Codex backend accepts only non-persistent streaming Responses
-	// requests: it hard-rejects store=true and stream=false. The native
-	// Responses path already applies this normalisation (normalizedCodexResponsesBody
-	// plus SSE buffering in proxyUpstream), but the identity adapter forwarded
-	// bytes untouched, so a client that omitted store=false or asked for a
-	// non-streaming answer got a 400 from upstream. Normalise the request and,
-	// when the client wants JSON, buffer the forced stream back into one JSON
-	// document so the wire shape the client asked for is preserved.
+	// The ChatGPT Codex backend accepts only non-persistent Responses requests:
+	// it hard-rejects store=true. The native Responses path already applies this
+	// normalisation (normalizedCodexResponsesBody). Adaptive mode keeps that
+	// existing stream handling. An explicit output mode is an operator override.
 	codexResponses := z.Provider.Type == "codex_oauth" && run.path == "/v1/responses" && hasResponsesInput(body)
+	mode := normalizeOutputMode(z.Provider.OutputMode)
 	if codexResponses {
 		if normalized, err := normalizedCodexResponsesBody(body, z.Route.UpstreamModel); err == nil {
 			body = normalized
 		}
-		stream = true
+		if mode != outputAuto {
+			body = bodyWithStream(body, mode == outputStream)
+			stream = mode == outputStream
+		}
+	} else if mode != outputAuto {
+		if adjusted, ok := applyOutputMode(body, mode, stream); ok {
+			body, stream = adjusted, mode == outputStream
+		}
 	}
 	result, cancel := a.inferenceAttempt(r, body, z, inferenceUpstreamPath(z, run.path), stream, onFirstByte)
+	if !run.stream && stream && result.Response != nil && result.Status >= 200 && result.Status < 300 && !codexResponses {
+		if buffered, ok := bufferNativeStream(w, result.Response, run.gatewayID, clientWireProtocol(run.path), z); ok {
+			cancel()
+			return buffered, func() {}
+		}
+	}
 	if codexResponses && !run.stream && result.Response != nil && result.Status >= 200 && result.Status < 300 {
 		// The client asked for a JSON Responses answer, but the backend only
 		// streams. Decode only this successful response: native streaming and
@@ -783,6 +794,87 @@ func (run *inferenceRun) attempt(w http.ResponseWriter, r *http.Request, z resol
 // response. The limit applies after decompression so a small gzip body cannot
 // expand into an unbounded allocation. The caller owns closing the response and
 // canceling the upstream request on every outcome.
+func applyOutputMode(body []byte, mode string, clientStream bool) ([]byte, bool) {
+	var decoded map[string]json.RawMessage
+	if json.Unmarshal(body, &decoded) != nil {
+		return nil, false
+	}
+	if _, ok := decoded["stream"]; !ok {
+		return nil, false // Gemini selects streaming by URL, not a body field.
+	}
+	want := mode == outputStream
+	if mode == outputAuto {
+		want = clientStream
+	}
+	return bodyWithStream(body, want), true
+}
+
+func bodyWithStream(body []byte, stream bool) []byte {
+	var decoded map[string]json.RawMessage
+	if json.Unmarshal(body, &decoded) != nil {
+		return body
+	}
+	decoded["stream"], _ = json.Marshal(stream)
+	if !stream {
+		delete(decoded, "stream_options")
+	}
+	encoded, err := json.Marshal(decoded)
+	if err != nil {
+		return body
+	}
+	return encoded
+}
+
+// bufferNativeStream turns a forced upstream SSE response back into the JSON
+// body a non-streaming client asked for. A body that is not SSE is restored so
+// the ordinary passthrough can continue.
+func bufferNativeStream(w http.ResponseWriter, resp *http.Response, gatewayID, client string, z resolvedRoute) (attemptResult, bool) {
+	restore := func(prefix []byte) {
+		resp.Body = &prefixedPassthroughBody{Reader: io.MultiReader(bytes.NewReader(prefix), resp.Body), Closer: resp.Body}
+	}
+	buffered := bufio.NewReader(resp.Body)
+	if !looksLikeSSE(buffered) {
+		restore(nil)
+		resp.Body = &prefixedPassthroughBody{Reader: buffered, Closer: resp.Body}
+		return attemptResult{}, false
+	}
+	body, err := io.ReadAll(io.LimitReader(buffered, maxBufferedUpstreamBody+1))
+	if err != nil || len(body) > maxBufferedUpstreamBody {
+		restore(body)
+		return attemptResult{}, false
+	}
+	resp.Body.Close()
+	var encoded []byte
+	var contentType string
+	var usage Usage
+	switch client {
+	case wireResponses:
+		encoded, usage, err = completedResponseFromSSE(body)
+		if err == nil {
+			encoded, contentType, err = responsesJSONWithPublicModel(encoded, z.Route.PublicName)
+		}
+	case wireMessages:
+		encoded, contentType, usage, err = completedAnthropicMessageFromSSE(body)
+	case wireChat:
+		encoded, contentType, usage, err = completedChatCompletionFromSSE(body)
+		if err == nil {
+			encoded, contentType, err = chatJSONWithPublicModel(encoded, z.Route.PublicName)
+		}
+	default:
+		restore(body)
+		resp.Body = io.NopCloser(bytes.NewReader(body))
+		return attemptResult{}, false
+	}
+	if err != nil {
+		return attemptResult{Status: http.StatusBadGateway, Retryable: true, Reason: "upstream_invalid_response", Err: err}, true
+	}
+	w.Header().Set("Content-Type", contentType)
+	w.Header().Set("X-FusionGate-Request-ID", gatewayID)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(encoded)
+	return attemptResult{Status: http.StatusOK, Handled: true, Usage: usage}, true
+}
+
 func readCodexResponseSSE(resp *http.Response) ([]byte, error) {
 	var reader io.Reader = resp.Body
 	switch encoding := strings.ToLower(strings.TrimSpace(resp.Header.Get("Content-Encoding"))); encoding {
@@ -804,6 +896,9 @@ func readCodexResponseSSE(resp *http.Response) ([]byte, error) {
 // onto a different upstream name is the top-level model field rewritten; every
 // other byte is forwarded as sent.
 func (run *inferenceRun) nativeBody(z resolvedRoute) []byte {
+	if z.Provider.Type == geminiOAuthProviderType {
+		return run.raw // The upstream model goes in the URL, not in the payload.
+	}
 	upstream := strings.TrimSpace(z.Route.UpstreamModel)
 	if upstream == "" || upstream == run.requestedModel() {
 		return run.raw
@@ -965,7 +1060,11 @@ func (a *App) inferenceSend(incoming *http.Request, raw []byte, z resolvedRoute,
 			}
 		}
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Accept", "text/event-stream")
+		if stream {
+			req.Header.Set("Accept", "text/event-stream")
+		} else {
+			req.Header.Set("Accept", "application/json")
+		}
 	}
 	if err := setProviderAuth(req, z); err != nil {
 		return failed(err, "route_configuration_error")

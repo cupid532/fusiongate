@@ -403,6 +403,8 @@ func discoveryURLs(p discoveryProvider) ([]string, error) {
 		paths = []string{"/v1/models"}
 	case "grok_web":
 		return nil, fmt.Errorf("grok_web uses a static model catalog and does not support discovery")
+	case geminiOAuthProviderType:
+		paths = []string{"/v1beta/models"}
 	case "gemini":
 		if strings.HasSuffix(basePath, "/v1beta") {
 			paths = []string{basePath + "/models"}
@@ -420,6 +422,8 @@ func discoveryURLs(p discoveryProvider) ([]string, error) {
 		q := copyURL.Query()
 		if p.Type == "gemini" {
 			q.Set("key", p.Credential)
+			q.Set("pageSize", "1000")
+		} else if p.Type == geminiOAuthProviderType {
 			q.Set("pageSize", "1000")
 		} else if p.Type == "codex_oauth" {
 			q.Set("client_version", codexCLIVersion())
@@ -472,7 +476,7 @@ func compatibleDiscoveryPaths(basePath string) []string {
 	return paths
 }
 
-func setDiscoveryAuth(req *http.Request, p discoveryProvider) {
+func setDiscoveryAuth(req *http.Request, p discoveryProvider) error {
 	req.Header.Set("Accept", "application/json")
 	switch p.Type {
 	case "openai", "grok", "openrouter", "openai_compatible", "opencode":
@@ -499,9 +503,12 @@ func setDiscoveryAuth(req *http.Request, p discoveryProvider) {
 		req.Header.Set("anthropic-version", "2023-06-01")
 		req.Header.Set("anthropic-beta", "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14")
 		req.Header.Set("x-app", "cli")
+	case geminiOAuthProviderType:
+		return setGeminiOAuthAuth(req, p.Credential, p.AuthCredential)
 	case "gemini":
 		// Gemini accepts the key in the query string.
 	}
+	return nil
 }
 
 func safeDiscoveryError(err error, credential string) string {
@@ -646,7 +653,7 @@ func discoveredModelCapabilities(base string, reasoningEfforts []string, default
 }
 
 func discoveredCapabilities(id, providerType string, methods []string) (string, bool) {
-	if providerType == "gemini" && len(methods) > 0 {
+	if (providerType == "gemini" || providerType == geminiOAuthProviderType) && len(methods) > 0 {
 		generates := false
 		for _, method := range methods {
 			if method == "generateContent" || method == "streamGenerateContent" {
@@ -722,7 +729,7 @@ func (a *App) fetchDiscoveredModels(ctx context.Context, p discoveryProvider) ([
 			}
 			if nextToken != "" {
 				q := pageURL.Query()
-				if p.Type == "gemini" {
+				if p.Type == "gemini" || p.Type == geminiOAuthProviderType {
 					q.Set("pageToken", nextToken)
 				} else {
 					q.Set("page_token", nextToken)
@@ -733,7 +740,9 @@ func (a *App) fetchDiscoveredModels(ctx context.Context, p discoveryProvider) ([
 			if err != nil {
 				return nil, err
 			}
-			setDiscoveryAuth(req, p)
+			if err := setDiscoveryAuth(req, p); err != nil {
+				return nil, err
+			}
 			resp, err := a.doProviderRequest(req, p.IPPoolNodeID)
 			if err != nil {
 				lastErr = fmt.Errorf("model discovery request failed: %s", safeDiscoveryError(err, p.Credential))

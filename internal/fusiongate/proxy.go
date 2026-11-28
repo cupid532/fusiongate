@@ -740,6 +740,8 @@ func setProviderAuth(req *http.Request, z resolvedRoute) error {
 		query := req.URL.Query()
 		query.Set("key", z.Credential)
 		req.URL.RawQuery = query.Encode()
+	case geminiOAuthProviderType:
+		return setGeminiOAuthAuth(req, z.Credential, z.AuthCredential)
 	default:
 		return fmt.Errorf("provider type %q does not have an API credential adapter", z.Provider.Type)
 	}
@@ -895,9 +897,9 @@ func normalizedCodexResponsesBody(raw []byte, upstreamModel string) ([]byte, err
 	case map[string]any:
 		body["input"] = []any{input}
 	}
-	// The ChatGPT Codex backend only accepts non-persistent streaming
-	// Responses requests. FusionGate buffers the final completed event when
-	// the downstream client requested a regular JSON response.
+	// The ChatGPT Codex backend only accepts non-persistent Responses
+	// requests and rejects stream=false. Adaptive requests therefore always
+	// stream; an operator who explicitly selects non-streaming overrides it.
 	body["store"] = false
 	body["stream"] = true
 	delete(body, "stream_options")
@@ -976,6 +978,9 @@ func codexResponsesBodyFromChat(raw []byte, upstreamModel string) ([]byte, error
 		}
 	}
 	body := map[string]any{"model": upstreamModel, "input": input, "store": false, "stream": true}
+	if requested, ok := chat["stream"].(bool); ok && requested {
+		body["stream"] = true
+	}
 	if effort := strings.TrimSpace(asString(chat["reasoning_effort"])); effort != "" {
 		body["reasoning"] = map[string]any{"effort": effort}
 	} else if reasoning := asMap(chat["reasoning"]); reasoning != nil {

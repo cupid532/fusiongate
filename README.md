@@ -32,7 +32,7 @@
 | 多渠道故障转移 | 单一优先级顺序（渠道优先级 → 全局位置 → 渠道编号，渠道内再按映射优先级/顺序/编号）；每个渠道有独立重试预算，用尽才前进；保留冷却、熔断与半开恢复。 |
 | 渠道多 Key | Key 独立启停、模型权限与 IP 出口；优先尝试其他渠道，再尝试未用备用 Key。 |
 | 请求元数据账本 | 渠道、Key 脱敏标识、策略、候选、尝试序列、停止原因及延迟；不保存 prompt/completion。 |
-| 账号与历史管理 | 保留 OAuth 授权/导入/导出及历史用量；Codex/Claude/Grok 授权账号以身份适配方式参与推理，无验证实现的专用类型仍只保留配置。 |
+| 账号与历史管理 | 保留 OAuth 授权/导入/导出及历史用量；Codex/Claude/Grok/Gemini 授权账号可用于推理，具体入口取决于渠道。 |
 | 安全默认值 | AES-256-GCM 凭据加密、网关 Key 权限、限流、CSRF、SSRF 防护与固定网络出口。 |
 
 ## 详细能力
@@ -65,18 +65,26 @@ V3.61 已移除渠道「转发与调度」中的图片生成方式与外层模�
 
 Canvas → FusionGate → OpenAI 兼容 Codego 的 `gpt-image-2.5-flare` 已完成一次真实单图生成和显示验证；不代表其它模型或图片编辑也已验证。
 
-## Codex / Claude / Grok 授权与迁移
+## Codex / Claude / Grok / Gemini 授权与迁移
 
 - **模型识别**：Codex 认证文件只采用上游返回的模型，不从文字模型推导或补造图片别名。未返回的已有配置可标记为上游未返回，但不会算作新发现模型；识别不到图片模型不代表已经检测并确认账号无图片能力。
 
 - **浏览器授权**：管理台生成带 PKCE 的官方授权链接。授权结束后，将浏览器地址栏中的完整 `localhost` 回调地址粘贴回 FusionGate；回调只用于提取一次性授权码和校验 state，FusionGate 不要求服务器监听本机回调端口。
-- **JSON 迁移**：可粘贴或批量上传常见结构的 Codex、Claude、Grok OAuth JSON。支持单对象、数组、连续 JSON，以及常见的 `accounts` / `data.accounts` / `credentials` / `token_data` 包装。单文件最大 2 MiB、单次总量最大 8 MiB；非 OAuth 账号和不支持的平台会被忽略。
+- **JSON 迁移**：可粘贴或批量上传 Codex、Claude、Grok OAuth JSON，以及包含 `project_id` 的 Gemini OAuth JSON。支持单对象、数组、连续 JSON，以及常见的 `accounts` / `data.accounts` / `credentials` / `token_data` 包装。单文件最大 2 MiB、单次总量最大 8 MiB；非 OAuth 账号和不支持的平台会被忽略。
 - **批量导出**：可按厂商筛选并勾选最多 200 份认证文件，二次确认后下载兼容迁移 JSON。导出文件包含完整 Token，仅用于管理员主动迁移，不会写入页面、浏览器存储或应用日志。
 - **安全保存**：Access Token、Refresh Token 与 ID Token 作为一个凭据对象使用 AES-256-GCM 加密后写入 SQLite；预览、管理 API、页面和错误信息均不回显 Token。
 - **自动续期**：有 Refresh Token 时会在到期前自动刷新并保存轮换后的 Refresh Token；同一实例内的并发刷新会合并。刷新失败只标记授权状态并允许故障转移，不删除渠道。
-- **V3.13 推理边界**：Codex、Claude、Grok 授权渠道以身份适配方式参与推理——请求只发往该 API 自己暴露的端点（例如 Codex 只有 `/v1/responses`），凭据、账号头与 `User-Agent` 由网关按渠道设置，正文不转换。没有经过验证实现的专用类型（Gemini、Antigravity、Qwen、iFlow、Grok 网页版等）配置与启用状态照旧保留，但不会被选中，账本的候选排除原因会写明 `specialized_adapter_unsupported`。导入或续期成功只说明凭据可用，通道能否服务某个端点仍以该通道类型实际支持的原生端点为限。
+- **V3.13 推理边界**：Codex、Claude、Grok 授权渠道以身份适配方式参与推理——请求只发往该 API 自己暴露的端点（例如 Codex 只有 `/v1/responses`），凭据、账号头与 `User-Agent` 由网关按渠道设置，正文不转换。未接入公开推理的专用类型（Gemini CLI、Antigravity、Qwen、iFlow、Grok 网页版等）配置与启用状态照旧保留，但不会被选中，账本的候选排除原因会写明 `specialized_adapter_unsupported`。导入或续期成功只说明凭据可用，通道能否服务某个端点仍以该通道类型实际支持的原生端点为限。
 
 请只导入你本人或你有权管理的账号凭据，并遵守对应服务商条款。FusionGate 不提供 Cookie 抓取、会话劫持或访问控制规避功能。
+
+### 配置 Gemini OAuth
+
+1. 按 [Google Gemini API OAuth 指南](https://ai.google.dev/gemini-api/docs/oauth) 在 Google Cloud 项目启用 **Generative Language API**，配置 OAuth 同意屏幕并创建 **桌面应用（Desktop app）** 类型的客户端。若应用处于测试状态，将登录账号加入测试用户；Google 在该状态下签发的刷新令牌通常 7 天过期。登录账号还需要项目上的 `serviceusage.services.use` 权限（例如 `roles/serviceusage.serviceUsageConsumer`）。
+2. 在 FusionGate 服务环境配置 `FUSIONGATE_GEMINI_OAUTH_CLIENT_ID`、`FUSIONGATE_GEMINI_OAUTH_CLIENT_SECRET`（也可用 `_FILE` 读取密钥文件）和 `FUSIONGATE_GEMINI_OAUTH_PROJECT_ID`。使用项目 ID，不是项目编号。客户端密钥仅在服务端使用，不要提交到仓库。
+3. 在「认证文件 → 添加 OAuth 授权」选择 **Gemini (Google)**。同意授权后，复制完整的 `http://127.0.0.1:53682/oauth2/callback?...` 地址粘贴回来，即使浏览器显示无法连接也正常；无需开放回调端口。FusionGate 加密保存凭据并尝试同步模型。若模型同步失败，检查项目 API 和权限后可重新识别模型，无需重登。
+
+Gemini OAuth 渠道接入的是 **Gemini Developer API**，使用所配置的 Google Cloud 项目配额；不接入 Gemini CLI、Google AI Pro/Ultra 订阅或 Vertex AI。该渠道只接受 Gemini 原生的 `/v1beta/models/{model}:generateContent` 和 `:streamGenerateContent`（也接受 FusionGate 的 `/v1/models/…` 等效路径），不作为 OpenAI/Claude 格式的桥接目标。迁移 FusionGate 导出的 Gemini 认证文件时，自动续期需要保留原 OAuth 客户端配置。
 
 ## 五分钟上手
 

@@ -60,6 +60,8 @@ type oauthSession struct {
 	Platform      string
 	State         string
 	Verifier      string
+	AdminCSRF     string
+	ProviderID    int64
 	Created       time.Time
 	DeviceCode    string
 	TokenEndpoint string
@@ -140,6 +142,8 @@ type credentialExportEntry struct {
 	LastRefresh      string `json:"last_refresh,omitempty"`
 	Scope            string `json:"scope,omitempty"`
 	TokenEndpoint    string `json:"token_endpoint,omitempty"`
+	ProjectID        string `json:"project_id,omitempty"`
+	OAuthClientID    string `json:"oauth_client_id,omitempty"`
 	BaseURL          string `json:"base_url,omitempty"`
 	Priority         int    `json:"priority"`
 	Enabled          bool   `json:"enabled"`
@@ -195,6 +199,8 @@ func normalizeOAuthPlatform(value string) string {
 		return "grok"
 	case "grok_console", "console":
 		return "grok_console"
+	case "gemini", geminiOAuthProviderType:
+		return geminiOAuthPlatform
 	default:
 		return ""
 	}
@@ -208,6 +214,8 @@ func oauthProviderType(platform string) string {
 		return "grok_oauth"
 	case "grok_console":
 		return "grok_console"
+	case geminiOAuthPlatform:
+		return geminiOAuthProviderType
 	default:
 		return "claude_oauth"
 	}
@@ -221,6 +229,8 @@ func oauthProviderBaseURL(platform string) string {
 		return "https://cli-chat-proxy.grok.com"
 	case "grok_console":
 		return "https://console.x.ai"
+	case geminiOAuthPlatform:
+		return "https://" + geminiAPIHost
 	default:
 		return "https://api.anthropic.com"
 	}
@@ -339,22 +349,45 @@ func (a *App) startXAIDeviceAuthorization(ctx context.Context) (oauthSession, ma
 	return session, result, nil
 }
 
-func (a *App) oauthStart(w http.ResponseWriter, r *http.Request, _ adminCtx) {
+func (a *App) oauthStart(w http.ResponseWriter, r *http.Request, admin adminCtx) {
 	if r.Method != http.MethodPost {
 		fail(w, http.StatusMethodNotAllowed, "method_not_allowed", "POST required")
 		return
 	}
 	var in struct {
-		Platform string `json:"platform"`
+		Platform   string `json:"platform"`
+		ProviderID int64  `json:"provider_id"`
 	}
 	if err := readJSON(r, &in); err != nil {
 		fail(w, http.StatusBadRequest, "invalid_request", err.Error())
 		return
 	}
 	platform := normalizeOAuthPlatform(in.Platform)
-	if platform == "" {
-		fail(w, http.StatusBadRequest, "unsupported_platform", "only Codex, Claude, and Grok authorization are supported")
+	if platform == "" || platform == "grok_console" {
+		fail(w, http.StatusBadRequest, "unsupported_platform", "only Codex, Claude, Grok, and Gemini authorization are supported")
 		return
+	}
+	if in.ProviderID < 0 || (in.ProviderID > 0 && platform != geminiOAuthPlatform) {
+		fail(w, http.StatusBadRequest, "invalid_request", "provider_id is only supported for Gemini reauthorization")
+		return
+	}
+	if platform == geminiOAuthPlatform {
+		if !a.cfg.GeminiOAuth.configured() {
+			fail(w, http.StatusServiceUnavailable, "gemini_oauth_not_configured", "configure the Google OAuth client ID, client secret, and Cloud project ID")
+			return
+		}
+		if in.ProviderID > 0 {
+			var found int
+			err := a.db.QueryRowContext(r.Context(), `SELECT 1 FROM providers WHERE id=? AND type=? AND auth_kind='oauth' AND auth_account_id!=''`, in.ProviderID, geminiOAuthProviderType).Scan(&found)
+			if errors.Is(err, sql.ErrNoRows) {
+				fail(w, http.StatusNotFound, "not_found", "Gemini OAuth account not found")
+				return
+			}
+			if err != nil {
+				fail(w, http.StatusInternalServerError, "database_error", "Gemini OAuth account could not be loaded")
+				return
+			}
+		}
 	}
 	if platform == "grok" {
 		ctx, cancel := context.WithTimeout(r.Context(), 20*time.Second)
@@ -386,14 +419,16 @@ func (a *App) oauthStart(w http.ResponseWriter, r *http.Request, _ adminCtx) {
 			"state": {state}, "code_challenge": {pkceChallenge(verifier)}, "code_challenge_method": {"S256"},
 		}
 		authURL = claudeOAuthAuthorizeURL + "?" + params.Encode()
+	} else if platform == geminiOAuthPlatform {
+		authURL = geminiAuthorizeURL(a.cfg.GeminiOAuth, state, verifier)
 	}
 	a.authMu.Lock()
 	a.pruneAuthMemoryLocked(time.Now())
-	a.oauthSessions[state] = oauthSession{Platform: platform, State: state, Verifier: verifier, Created: time.Now()}
+	a.oauthSessions[state] = oauthSession{Platform: platform, State: state, Verifier: verifier, Created: time.Now(), AdminCSRF: admin.CSRF, ProviderID: in.ProviderID}
 	a.authMu.Unlock()
 	writeJSON(w, http.StatusOK, map[string]any{
 		"session_id": state, "platform": platform, "auth_url": authURL, "expires_in": int(authSessionTTL.Seconds()),
-		"instruction": "授权后请复制浏览器地址栏中的完整 localhost 回调地址并粘贴回来",
+		"instruction": "授权后请复制浏览器地址栏中的完整本机回调地址并粘贴回来",
 	})
 }
 
@@ -460,7 +495,7 @@ func publicOAuthExchangeError(err error) string {
 	return detail
 }
 
-func (a *App) oauthComplete(w http.ResponseWriter, r *http.Request, _ adminCtx) {
+func (a *App) oauthComplete(w http.ResponseWriter, r *http.Request, admin adminCtx) {
 	if r.Method != http.MethodPost {
 		fail(w, http.StatusMethodNotAllowed, "method_not_allowed", "POST required")
 		return
@@ -554,19 +589,33 @@ func (a *App) oauthComplete(w http.ResponseWriter, r *http.Request, _ adminCtx) 
 		writeJSON(w, http.StatusCreated, map[string]any{"id": id, "name": createdName, "platform": credential.Platform, "message": "authorization stored encrypted", "model_sync": oauthModelSyncResult(modelSync, id, createdName)})
 		return
 	}
-	code, callbackState, err := parseOAuthCallback(in.Callback)
+	gemini := session.Platform == geminiOAuthPlatform
+	if gemini && session.AdminCSRF != admin.CSRF {
+		fail(w, http.StatusBadRequest, "oauth_session_expired", "authorization session expired; start again")
+		return
+	}
+	parse := parseOAuthCallback
+	if gemini {
+		parse = parseGeminiCallback
+	}
+	code, callbackState, err := parse(in.Callback)
 	if err != nil {
 		fail(w, http.StatusBadRequest, "invalid_callback", err.Error())
 		return
 	}
-	if callbackState != "" && callbackState != session.State {
+	if (gemini || callbackState != "") && callbackState != session.State {
 		fail(w, http.StatusBadRequest, "oauth_state_mismatch", "authorization state does not match")
 		return
 	}
 	// Consume browser callback sessions before exchanging a code; authorization codes are single-use.
 	a.authMu.Lock()
+	_, ok = a.oauthSessions[sessionID]
 	delete(a.oauthSessions, sessionID)
 	a.authMu.Unlock()
+	if !ok {
+		fail(w, http.StatusBadRequest, "oauth_session_expired", "authorization session expired; start again")
+		return
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 35*time.Second)
 	defer cancel()
 	credential, err := a.exchangeOAuthCode(ctx, session, code)
@@ -574,6 +623,18 @@ func (a *App) oauthComplete(w http.ResponseWriter, r *http.Request, _ adminCtx) 
 		detail := publicOAuthExchangeError(err)
 		a.log.Warn("OAuth code exchange failed", "platform", session.Platform, "error", detail)
 		fail(w, http.StatusBadGateway, "oauth_exchange_failed", "authorization exchange failed: "+detail+"; start a new login and try again")
+		return
+	}
+	if gemini && session.ProviderID > 0 {
+		if err := a.reauthorizeGeminiAccount(r.Context(), session.ProviderID, credential); err != nil {
+			if errors.Is(err, errGeminiAccountMismatch) {
+				fail(w, http.StatusConflict, "oauth_account_mismatch", "sign in with the Google account originally used for this provider")
+			} else {
+				fail(w, http.StatusInternalServerError, "credential_save_failed", "credential could not be saved")
+			}
+			return
+		}
+		writeJSON(w, http.StatusOK, map[string]any{"id": session.ProviderID, "platform": credential.Platform, "message": "authorization updated"})
 		return
 	}
 	id, createdName, err := a.saveOAuthProvider(r.Context(), strings.TrimSpace(in.Name), priority, credential, 0, false)
@@ -645,6 +706,9 @@ func (a *App) pollXAIDeviceAuthorization(ctx context.Context, session oauthSessi
 }
 
 func (a *App) exchangeOAuthCode(ctx context.Context, session oauthSession, code string) (ProviderCredential, error) {
+	if session.Platform == geminiOAuthPlatform {
+		return a.exchangeGeminiOAuthCode(ctx, session, code)
+	}
 	if session.Platform == "codex" {
 		form := url.Values{"grant_type": {"authorization_code"}, "client_id": {codexOAuthClientID}, "code": {code}, "redirect_uri": {codexOAuthRedirectURI}, "code_verifier": {session.Verifier}}
 		req, _ := http.NewRequestWithContext(ctx, http.MethodPost, codexOAuthTokenURL, strings.NewReader(form.Encode()))
@@ -702,6 +766,15 @@ func (a *App) readOAuthTokenResponseViaNode(req *http.Request, platform, source 
 		return ProviderCredential{}, errors.New("cannot read authentication response")
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		if platform == geminiOAuthPlatform {
+			var failure struct {
+				Error string `json:"error"`
+			}
+			if json.Unmarshal(body, &failure) == nil && failure.Error == "invalid_grant" {
+				return ProviderCredential{}, errors.New("Google OAuth rejected the grant (invalid_grant)")
+			}
+			return ProviderCredential{}, fmt.Errorf("Google OAuth returned HTTP %d", resp.StatusCode)
+		}
 		return ProviderCredential{}, fmt.Errorf("authentication service returned status %d: %s", resp.StatusCode, oauthTokenErrorMessage(resp.StatusCode, body))
 	}
 	return credentialFromOAuthTokenBody(body, platform, source)
@@ -726,7 +799,9 @@ func credentialFromOAuthTokenBody(body []byte, platform, source string) (Provide
 	if token.ExpiresIn > 0 {
 		credential.ExpiresAt = time.Now().UTC().Add(time.Duration(token.ExpiresIn) * time.Second).Format(time.RFC3339)
 	}
-	enrichCredentialFromJWT(&credential)
+	if platform != geminiOAuthPlatform {
+		enrichCredentialFromJWT(&credential)
+	}
 	return credential, nil
 }
 
@@ -803,6 +878,10 @@ func exportedCredentialEntry(name string, priority int, enabled bool, source str
 		if endpoint, ok := c.Extra["token_endpoint"].(string); ok && isTrustedXAIEndpoint(endpoint) {
 			entry.TokenEndpoint = endpoint
 		}
+	}
+	if platform == geminiOAuthPlatform {
+		entry.ProjectID = asString(c.Extra["project_id"])
+		entry.OAuthClientID = asString(c.Extra["oauth_client_id"])
 	}
 	return entry
 }
@@ -1070,17 +1149,14 @@ func (a *App) syncOAuthModelTargets(ctx context.Context, targets []authModelSync
 	if len(targets) == 0 {
 		return summary
 	}
-	// Credentials of the same platform intentionally share one model inventory
-	// and one egress node. Discover once per type, then clone the canonical route
-	// set to sibling accounts. This prevents hundreds of identical OAuth accounts
-	// from drifting into different model aliases or network exits.
+	// For other OAuth platforms, discover once and share a canonical inventory
+	// among sibling accounts. Gemini permissions and projects can vary by account.
 	type job struct {
 		index  int
 		target authModelSyncTarget
 	}
 	jobs := make(chan job)
-	// There are only three OAuth platform types. Serializing the canonical
-	// discoveries avoids concurrent writes to the shared summary and SQLite.
+	// Serializing discoveries avoids concurrent writes to the shared summary and SQLite.
 	workers := 1
 	var wg sync.WaitGroup
 	for range workers {
@@ -1102,7 +1178,7 @@ func (a *App) syncOAuthModelTargets(ctx context.Context, targets []authModelSync
 					item.Skipped = discovery.Skipped
 				}
 				summary.Items = append(summary.Items, item)
-				if err == nil {
+				if err == nil && work.target.Type != geminiOAuthProviderType {
 					if cloneErr := a.cloneOAuthPlatformRoutes(ctx, work.target.Type, work.target.ID); cloneErr != nil {
 						a.log.Warn("OAuth shared model inventory clone failed", "source_provider_id", work.target.ID, "provider_type", work.target.Type, "error", cloneErr)
 					}
@@ -1112,7 +1188,7 @@ func (a *App) syncOAuthModelTargets(ctx context.Context, targets []authModelSync
 	}
 	dispatched := map[string]bool{}
 	for index, target := range targets {
-		if dispatched[target.Type] {
+		if target.Type != geminiOAuthProviderType && dispatched[target.Type] {
 			continue
 		}
 		dispatched[target.Type] = true
@@ -1240,7 +1316,9 @@ func (a *App) saveOAuthProvider(ctx context.Context, requestedName string, prior
 	if c.Kind != "sso" {
 		c.Kind = "oauth"
 	}
-	enrichCredentialFromJWT(&c)
+	if c.Platform != geminiOAuthPlatform {
+		enrichCredentialFromJWT(&c)
+	}
 	fingerprint := credentialFingerprint(c)
 	if duplicateID == 0 {
 		_ = a.db.QueryRowContext(ctx, `SELECT id FROM providers WHERE auth_fingerprint=?`, fingerprint).Scan(&duplicateID)
@@ -1287,6 +1365,9 @@ func (a *App) saveOAuthProvider(ctx context.Context, requestedName string, prior
 	id, _ := res.LastInsertId()
 	// New accounts inherit the canonical platform egress and model inventory.
 	// A later explicit platform-wide change updates all siblings together.
+	if c.Platform == geminiOAuthPlatform {
+		return id, name, nil
+	}
 	var canonicalID int64
 	var sharedNode sql.NullInt64
 	if err := a.db.QueryRowContext(ctx, `SELECT id,ip_pool_node_id FROM providers WHERE auth_kind='oauth' AND type=? AND id<>? ORDER BY id LIMIT 1`, oauthProviderType(c.Platform), id).Scan(&canonicalID, &sharedNode); err == nil {
@@ -1355,7 +1436,7 @@ func (a *App) parseCredentialImports(content string) ([]credentialImport, error)
 		items = append(items, credentialImport{ID: len(items) + 1, Name: firstNonEmpty(name, suggestedCredentialName(credential, len(items)+1)), Credential: credential, Fingerprint: fingerprint, DuplicateID: duplicateID, Status: status})
 	}
 	if len(items) == 0 {
-		return nil, errors.New("no supported Codex, Claude, or Grok credentials found")
+		return nil, errors.New("no supported Codex, Claude, Grok, or Gemini credentials found")
 	}
 	return items, nil
 }
@@ -1434,9 +1515,15 @@ func normalizeImportedCredential(raw map[string]any) (ProviderCredential, string
 	if platform == "" {
 		platform = normalizeOAuthPlatform(explicitType)
 	}
+	if platform == geminiOAuthPlatform && (explicitType == "api_key" || explicitType == "apikey") {
+		return ProviderCredential{}, "", errUnsupportedCredential
+	}
 	ssoToken := firstStringMaps(allMaps, []string{"sso_token"}, []string{"ssoToken"})
 	authKind := strings.ToLower(firstStringMaps(allMaps, []string{"auth_kind"}, []string{"authKind"}, []string{"kind"}))
 	if ssoToken != "" || authKind == "sso" || platform == "grok_console" {
+		if platform == geminiOAuthPlatform {
+			return ProviderCredential{}, "", errUnsupportedCredential
+		}
 		if ssoToken == "" {
 			ssoToken = firstStringMaps(tokenMaps, []string{"access_token"}, []string{"accessToken"}, []string{"token"})
 		}
@@ -1454,7 +1541,7 @@ func normalizeImportedCredential(raw map[string]any) (ProviderCredential, string
 		return c, firstStringMaps([]map[string]any{raw}, []string{"name"}), nil
 	}
 	_, sub2apiShape := raw["credentials"]
-	if sub2apiShape && explicitType != "" && explicitType != "oauth" && explicitType != "codex" && explicitType != "claude" && explicitType != "grok" && explicitType != "xai" && explicitType != "openai_oauth" && explicitType != "claude_oauth" && explicitType != "grok_oauth" && explicitType != "xai_oauth" && explicitType != "grok_console" {
+	if sub2apiShape && explicitType != "" && explicitType != "oauth" && explicitType != "codex" && explicitType != "claude" && explicitType != "grok" && explicitType != "xai" && explicitType != "openai_oauth" && explicitType != "claude_oauth" && explicitType != "grok_oauth" && explicitType != "xai_oauth" && explicitType != "grok_console" && explicitType != geminiOAuthProviderType && explicitType != geminiOAuthPlatform {
 		return ProviderCredential{}, "", errUnsupportedCredential
 	}
 	access := firstStringMaps(tokenMaps, []string{"access_token"}, []string{"accessToken"})
@@ -1500,6 +1587,22 @@ func normalizeImportedCredential(raw map[string]any) (ProviderCredential, string
 		Scope: firstStringMaps(tokenMaps, []string{"scope"}),
 	}
 	extra := map[string]any{}
+	if platform == geminiOAuthPlatform {
+		projectID := firstStringMaps(allMaps, []string{"project_id"}, []string{"projectId"})
+		if !googleProjectID.MatchString(projectID) {
+			return ProviderCredential{}, "", errUnsupportedCredential
+		}
+		extra["project_id"] = projectID
+		c.Source = "cliproxy" // Never rotate a grant owned by an external OAuth client.
+		if clientID := firstStringMaps(allMaps, []string{"oauth_client_id"}); clientID != "" && asString(raw["source"]) == "fusiongate_oauth" {
+			extra["oauth_client_id"] = clientID
+			c.Source = "fusiongate_oauth"
+		}
+		c.IDToken = ""
+		c.Extra = extra
+		c.Email = strings.ToLower(c.Email)
+		return c, firstStringMaps([]map[string]any{raw}, []string{"name"}, []string{"user", "name"}), nil
+	}
 	if endpoint := firstStringMaps(tokenMaps, []string{"token_endpoint"}, []string{"tokenEndpoint"}); endpoint != "" && isTrustedXAIEndpoint(endpoint) {
 		extra["token_endpoint"] = endpoint
 	}
@@ -1675,6 +1778,8 @@ func suggestedCredentialName(c ProviderCredential, index int) string {
 		label = "Grok"
 	case "grok_console":
 		label = "Console"
+	case geminiOAuthPlatform:
+		label = "Gemini"
 	}
 	identity := maskEmail(c.Email)
 	if identity == "" {
@@ -1868,6 +1973,12 @@ func (a *App) refreshOAuthCredentialViaNode(ctx context.Context, current Provide
 		form := url.Values{"client_id": {codexOAuthClientID}, "grant_type": {"refresh_token"}, "refresh_token": {current.RefreshToken}, "scope": {"openid profile email"}}
 		req, _ = http.NewRequestWithContext(ctx, http.MethodPost, codexOAuthTokenURL, strings.NewReader(form.Encode()))
 		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	case geminiOAuthPlatform:
+		cfg := a.cfg.GeminiOAuth
+		if current.Source != "fusiongate_oauth" || !cfg.configured() || cfg.ClientID != asString(current.Extra["oauth_client_id"]) {
+			return current, errors.New("Gemini OAuth refresh requires the original Google OAuth client configuration")
+		}
+		req = geminiTokenRequest(ctx, cfg, url.Values{"grant_type": {"refresh_token"}, "refresh_token": {current.RefreshToken}})
 	case "grok":
 		tokenEndpoint, _ := current.Extra["token_endpoint"].(string)
 		if !isTrustedXAIEndpoint(tokenEndpoint) {
@@ -1901,6 +2012,16 @@ func (a *App) refreshOAuthCredentialViaNode(ctx context.Context, current Provide
 	}
 	if fresh.IDToken == "" {
 		fresh.IDToken = current.IDToken
+	}
+	if fresh.Platform == geminiOAuthPlatform {
+		if fresh.ExpiresAt == "" {
+			return current, errors.New("Google OAuth refresh did not return an expiration")
+		}
+		fresh.IDToken = ""
+		fresh.AccountID, fresh.Email = current.AccountID, current.Email
+		if fresh.Scope == "" {
+			fresh.Scope = current.Scope
+		}
 	}
 	if fresh.AccountID == "" {
 		fresh.AccountID = current.AccountID

@@ -300,7 +300,43 @@ const (
 	protocolResponses = "responses"
 	protocolMessages  = "messages"
 	protocolChat      = "chat"
+	outputAuto        = "auto"
+	outputStream      = "stream"
+	outputJSON        = "json"
 )
+
+func validOutputMode(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case outputAuto, outputStream, outputJSON:
+		return true
+	default:
+		return false
+	}
+}
+
+func normalizeOutputMode(value string) string {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case outputStream:
+		return outputStream
+	case outputJSON:
+		return outputJSON
+	default:
+		return outputAuto
+	}
+}
+
+// upstreamStream decides the stream flag sent to one channel. Adaptive keeps
+// the client's choice; the other modes are operator overrides.
+func upstreamStream(mode string, clientStream bool) bool {
+	switch normalizeOutputMode(mode) {
+	case outputStream:
+		return true
+	case outputJSON:
+		return false
+	default:
+		return clientStream
+	}
+}
 
 func validProtocolPolicy(value string) bool {
 	switch strings.ToLower(strings.TrimSpace(value)) {
@@ -410,7 +446,7 @@ func (a *App) models(w http.ResponseWriter, r *http.Request, k authKey) {
 		fail(w, 500, "database_error", err.Error())
 		return
 	}
-	rows, err := a.reader().Query(`SELECT r.public_name,r.created_at,r.capabilities,p.type,r.upstream_model,p.id FROM model_routes r JOIN providers p ON p.id=r.provider_id WHERE r.enabled=1 AND p.enabled=1 AND p.archived=0 AND p.type IN ('openai','grok','openrouter','openai_compatible','opencode','anthropic','anthropic_compatible','codex_oauth','claude_oauth','grok_oauth') ORDER BY r.public_name,r.created_at`)
+	rows, err := a.reader().Query(`SELECT r.public_name,r.created_at,r.capabilities,p.type,r.upstream_model,p.id FROM model_routes r JOIN providers p ON p.id=r.provider_id WHERE r.enabled=1 AND p.enabled=1 AND p.archived=0 AND p.type IN ('openai','grok','openrouter','openai_compatible','opencode','anthropic','anthropic_compatible','codex_oauth','claude_oauth','grok_oauth','gemini_oauth') ORDER BY r.public_name,r.created_at`)
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "database_error", err.Error())
 		return
@@ -556,7 +592,7 @@ SELECT r.id,r.provider_id,r.public_name,r.upstream_model,r.capabilities,r.enable
        p.passthrough_mode,p.client_policy,p.max_concurrency,p.request_timeout_ms,p.stream_start_timeout_ms,p.stream_idle_timeout_ms,p.failure_threshold,p.cooldown_seconds,
        p.consecutive_failures,COALESCE(p.circuit_open_until,''),p.last_error,p.last_latency_ms,p.last_first_byte_ms,
        COALESCE(p.last_success_at,''),COALESCE(p.last_failure_at,''),p.ip_pool_node_id,p.multi_key_initialized,p.default_model,
-       p.protocol_policy,p.protocol_preference,COALESCE(p.health_check_status,''),COALESCE(p.health_check_error,'')
+       p.protocol_policy,p.protocol_preference,p.output_mode,COALESCE(p.health_check_status,''),COALESCE(p.health_check_error,'')
 FROM model_routes r JOIN providers p ON p.id=r.provider_id
 WHERE r.enabled=1 AND p.enabled=1 AND p.archived=0
   AND (LOWER(r.public_name)=LOWER(?) OR LOWER(r.upstream_model) IN (
@@ -592,7 +628,7 @@ ORDER BY CASE WHEN LOWER(r.public_name)=LOWER(?) THEN 0 ELSE 1 END,r.sort_order,
 			&z.Provider.FailureThreshold, &z.Provider.CooldownSeconds, &z.Provider.ConsecutiveFailures,
 			&z.Provider.CircuitOpenUntil, &z.Provider.LastError, &z.Provider.LastLatencyMS, &z.Provider.LastFirstByteMS,
 			&z.Provider.LastSuccessAt, &z.Provider.LastFailureAt, &ipPoolNodeID, &multiKeyInitialized, &z.Provider.DefaultModel,
-			&z.Provider.ProtocolPolicy, &z.Provider.ProtocolPreference, &z.Provider.HealthCheckStatus, &z.Provider.HealthCheckError,
+			&z.Provider.ProtocolPolicy, &z.Provider.ProtocolPreference, &z.Provider.OutputMode, &z.Provider.HealthCheckStatus, &z.Provider.HealthCheckError,
 		); err != nil {
 			_ = rows.Close()
 			return nil, err

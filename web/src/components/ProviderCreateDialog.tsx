@@ -4,6 +4,7 @@ import { api } from "@/lib/api"
 import { providerForm, providerPatch, providersApi, refreshProviderViews, validateProviderForm } from "@/lib/provider-management"
 import { ModelSetupFields, useModelSetup, useSetupRequest } from "@/components/ModelSetup"
 import { EgressSelect } from "@/components/EgressSelect"
+import { OutputModeSelect } from "@/components/OutputModeSelect"
 import { ProtocolMethodSelect } from "@/components/ProtocolMethodSelect"
 import { supportsProtocolMethod } from "@/lib/protocol-methods"
 import { PROVIDER_KEY_SELECTION_MODE_LABELS, type ProviderKeySelectionMode } from "@/lib/types"
@@ -51,6 +52,7 @@ export function ProviderCreateDialog({ onOpenChange, onCreated }: { onOpenChange
           <div className="space-y-1"><Label htmlFor="create-priority">优先级（数字越大越优先）</Label><Input id="create-priority" type="number" min={0} value={form.priority} onChange={(event) => set("priority", Number(event.target.value))} /></div>
           <div className="space-y-1"><Label htmlFor="create-group">分组</Label><select id="create-group" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.group_id} disabled={!groups.isSuccess} onChange={(event) => set("group_id", Number(event.target.value))}><option value={0}>未分组</option>{groups.data?.map((group) => <option key={group.id} value={group.id}>{group.name}</option>)}</select></div>
           <div className="space-y-1"><Label htmlFor="create-method">接口方式</Label><ProtocolMethodSelect id="create-method" type={form.type} value={form.protocol_method} onChange={(value) => set("protocol_method", value)} /></div>
+          <div className="space-y-1"><Label htmlFor="create-output-mode">输出模式</Label><OutputModeSelect id="create-output-mode" value={form.output_mode} onChange={(value) => set("output_mode", value)} /></div>
           <div className="space-y-1"><Label htmlFor="create-timeout">请求超时（ms）</Label><Input id="create-timeout" type="number" min={1000} value={form.request_timeout_ms} onChange={(event) => set("request_timeout_ms", Number(event.target.value))} /></div>
           <div className="space-y-1"><Label htmlFor="create-concurrency">最大并发（0 = 不限）</Label><Input id="create-concurrency" type="number" min={0} value={form.max_concurrency} onChange={(event) => set("max_concurrency", Number(event.target.value))} /></div>
           <div className="space-y-1"><Label htmlFor="create-key-mode">Key 优选策略</Label><select id="create-key-mode" className="h-9 w-full rounded-md border bg-background px-2 text-sm" value={form.key_selection_mode} onChange={(event) => set("key_selection_mode", event.target.value as ProviderKeySelectionMode)}>{Object.entries(PROVIDER_KEY_SELECTION_MODE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></div>

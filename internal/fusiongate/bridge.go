@@ -96,6 +96,8 @@ func typeWireProtocols(kind string) []string {
 		return []string{wireMessages}
 	case "codex_oauth":
 		return []string{wireResponses}
+	case geminiOAuthProviderType:
+		return []string{wireGemini}
 	}
 	return nil
 }
@@ -426,7 +428,7 @@ func bridgeClientToChatFor(client string, raw []byte, path string, opts bridgeOp
 			return nil, false, nil, err
 		}
 		stream, _ = body["stream"].(bool)
-		encoded, err = anthropicMessagesRequestToOpenAI(body, "", true, true)
+		encoded, err = anthropicMessagesRequestToOpenAI(body, "", stream, true)
 	case wireGemini:
 		_, method, _ := geminiPathModel(path)
 		stream = method == "streamGenerateContent"
@@ -531,10 +533,20 @@ func mergeAssistantToolCalls(messages []any) []any {
 	return out
 }
 
+func bridgeUpstreamStreams(mode string, clientStream bool) bool {
+	if normalizeOutputMode(mode) == outputAuto {
+		return clientStream
+	}
+	return upstreamStream(mode, clientStream)
+}
+
 func bridgeUpstreamBody(target string, chat map[string]any, z resolvedRoute) ([]byte, string, error) {
 	body := cloneMap(chat)
 	body["model"] = z.Route.UpstreamModel
-	body["stream"] = true
+	stream, _ := chat["stream"].(bool)
+	if normalizeOutputMode(z.Provider.OutputMode) != outputAuto {
+		body["stream"] = upstreamStream(z.Provider.OutputMode, stream)
+	}
 	switch target {
 	case wireChat:
 		body["stream_options"] = map[string]any{"include_usage": true}
@@ -548,7 +560,8 @@ func bridgeUpstreamBody(target string, chat map[string]any, z resolvedRoute) ([]
 		converted, err := chatToResponsesBody(encoded, z)
 		return converted, inferenceUpstreamPath(z, "/v1/responses"), err
 	case wireMessages:
-		encoded, err := chatToAnthropicBody(body)
+		stream, _ := body["stream"].(bool)
+		encoded, err := chatToAnthropicBody(body, stream)
 		return encoded, "/v1/messages", err
 	}
 	return nil, "", fmt.Errorf("protocol %q cannot be bridged to", target)
@@ -623,7 +636,7 @@ func firstPresent(source map[string]any, keys ...string) any {
 }
 
 // chatToAnthropicBody converts a chat request into a Messages request.
-func chatToAnthropicBody(chat map[string]any) ([]byte, error) {
+func chatToAnthropicBody(chat map[string]any, stream bool) ([]byte, error) {
 	var system []string
 	messages := make([]any, 0)
 	appendBlocks := func(role string, blocks []any) {
@@ -671,7 +684,7 @@ func chatToAnthropicBody(chat map[string]any) ([]byte, error) {
 	if len(messages) == 0 {
 		return nil, errors.New("request contains no messages")
 	}
-	body := map[string]any{"model": chat["model"], "messages": messages, "stream": true, "max_tokens": int64(8192)}
+	body := map[string]any{"model": chat["model"], "messages": messages, "stream": stream, "max_tokens": int64(8192)}
 	if len(system) > 0 {
 		body["system"] = strings.Join(system, "\n\n")
 	}
@@ -1643,7 +1656,7 @@ func (run *inferenceRun) bridgeAttempt(w http.ResponseWriter, r *http.Request, z
 			if d := diagnosticFor(r.Context()); d != nil {
 				d.conversion(time.Since(conversionStart))
 			}
-			result, cancel := a.inferenceSend(r, body, z, path, stream, onFirstByte, true)
+			result, cancel := a.inferenceSend(r, body, z, path, bridgeUpstreamStreams(z.Provider.OutputMode, stream), onFirstByte, true)
 			if result.Response == nil || result.Status >= 400 {
 				return result, cancel
 			}

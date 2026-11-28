@@ -61,10 +61,10 @@ func inferenceProviderSupport(kind string) inferenceSupport {
 	switch kind {
 	case "openai", "grok", "openrouter", "openai_compatible", "opencode", "anthropic", "anthropic_compatible":
 		return inferenceSupport{mode: inferenceModeNative}
-	case "codex_oauth", "claude_oauth", "grok_oauth":
+	case "codex_oauth", "claude_oauth", "grok_oauth", geminiOAuthProviderType:
 		// Credential refresh, account headers and endpoint mapping only.
 		return inferenceSupport{mode: inferenceModeIdentity}
-	case "gemini", "gemini_oauth", "gemini_cli", "antigravity", "qwen_oauth", "iflow_oauth":
+	case "gemini", "gemini_cli", "antigravity", "qwen_oauth", "iflow_oauth":
 		return inferenceSupport{reason: "待验证/受限：该渠道使用独立的生成接口，尚未在公开推理入口验证，账号与历史数据保留"}
 	case "grok_console", "grok_web":
 		return inferenceSupport{reason: "待验证/受限：该渠道使用网页/控制台会话协议，尚未在公开推理入口验证，账号与历史数据保留"}
@@ -107,6 +107,13 @@ func providerInferenceMode(kind, path string) inferenceSupport {
 	support := inferenceProviderSupport(kind)
 	if support.mode == "" || path == "" {
 		return support
+	}
+	// Gemini is currently a bridge source, not a bridge target.
+	if kind == geminiOAuthProviderType {
+		if clientWireProtocol(path) == wireGemini {
+			return support
+		}
+		return inferenceSupport{reason: "Gemini OAuth 仅提供原生 Gemini 接口"}
 	}
 	if client := clientWireProtocol(path); client != "" {
 		natives := typeWireProtocols(kind)
@@ -396,6 +403,12 @@ func isOpenAIWireProvider(kind string) bool {
 func inferenceUpstreamPath(z resolvedRoute, path string) string {
 	if z.Provider.Type == "codex_oauth" && strings.HasPrefix(path, "/v1/responses") {
 		return strings.TrimPrefix(path, "/v1")
+	}
+	if z.Provider.Type == geminiOAuthProviderType {
+		if model, method, ok := geminiPathModel(path); ok {
+			model = strings.TrimPrefix(firstNonEmpty(z.Route.UpstreamModel, model), "models/")
+			return geminiOAuthModelPath(model, method)
+		}
 	}
 	return path
 }

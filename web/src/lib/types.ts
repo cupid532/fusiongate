@@ -54,6 +54,7 @@ export interface Provider {
   weight: number
   protocol_policy?: string
   protocol_preference?: string
+  output_mode?: "auto" | "stream" | "json" | string
   image_mode?: string
   image_outer_model?: string
   passthrough_supported?: boolean

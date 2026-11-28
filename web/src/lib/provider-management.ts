@@ -1,5 +1,6 @@
 import type { QueryClient } from "@tanstack/react-query"
 import { api, ApiError } from "@/lib/api"
+import { outputMode, type OutputMode } from "@/lib/output-modes"
 import { protocolMethod, protocolMethodPatch } from "@/lib/protocol-methods"
 import type { IPPoolNode, Provider, ProviderGroup, ProviderKeySelectionMode } from "@/lib/types"
 
@@ -20,6 +21,7 @@ export function providerForm(provider: Provider | null) {
     key_selection_mode: (provider?.key_selection_mode ?? "configured") as ProviderKeySelectionMode,
     health_check_enabled: provider?.health_check_enabled ?? true,
     protocol_method: protocolMethod(provider?.protocol_policy, provider?.protocol_preference),
+    output_mode: outputMode(provider?.output_mode),
   }
 }
 
@@ -32,6 +34,7 @@ export type ProviderPatch = Partial<Omit<ProviderForm, "websiteURL" | "group_id"
   enabled?: boolean
   protocol_policy?: string
   protocol_preference?: string
+  output_mode?: OutputMode
 }
 
 export function providerPatch(form: ProviderForm, baseline: ProviderForm | null, protocolChanged = false): ProviderPatch {

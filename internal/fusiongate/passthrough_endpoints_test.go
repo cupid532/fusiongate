@@ -112,7 +112,7 @@ func TestInferenceIdentityChannelsServeTheirNativeEndpoints(t *testing.T) {
 // operator configured them; they are simply not selected for a public inference
 // request, and the ledger records why.
 func TestPassthroughUnsupportedAdaptersStayStoredButExcluded(t *testing.T) {
-	for _, kind := range []string{"gemini", "gemini_oauth", "antigravity", "qwen_oauth", "iflow_oauth"} {
+	for _, kind := range []string{"gemini", "gemini_cli", "antigravity", "qwen_oauth", "iflow_oauth"} {
 		t.Run(kind, func(t *testing.T) {
 			var calls atomic.Int32
 			a, key, done := passthroughFixture(t, func(w http.ResponseWriter, r *http.Request) { calls.Add(1) })

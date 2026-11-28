@@ -104,6 +104,16 @@ describe("ProviderDialog passthrough", () => {
     await waitFor(() => expect(requests.some((r) => r.url === "/api/admin/providers/7")).toBe(true))
     const saved = requests.find((r) => r.url === "/api/admin/providers/7")!.body
     expect(saved).toMatchObject({ protocol_policy: "fixed", protocol_preference: "chat" })
+    expect(saved).not.toHaveProperty("output_mode")
+  })
+
+  it("writes only the selected output mode", async () => {
+    setup()
+    show(provider({ output_mode: "auto" }))
+    fireEvent.click(screen.getByRole("button", { name: /转发与调度/ }))
+    fireEvent.change(screen.getByRole("combobox", { name: "输出模式" }), { target: { value: "json" } })
+    fireEvent.click(screen.getByRole("button", { name: "保存渠道参数" }))
+    await waitFor(() => expect(requests.find((r) => r.url === "/api/admin/providers/7")?.body).toEqual({ output_mode: "json" }))
   })
 
   it("shows a server-provided unsupported channel reason", async () => {

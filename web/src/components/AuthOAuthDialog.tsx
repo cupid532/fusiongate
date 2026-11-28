@@ -7,7 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 
-const platformLabels = { codex: "Codex (ChatGPT)", claude: "Claude", grok: "Grok (xAI)" }
+const platformLabels = { codex: "Codex (ChatGPT)", claude: "Claude", grok: "Grok (xAI)", gemini: "Gemini (Google)" }
 type Platform = keyof typeof platformLabels
 
 type StartResponse = {
@@ -51,7 +51,9 @@ function loginSession(platform: Platform, response: StartResponse | null): Login
       }
     } else if (platform !== "grok" && response.flow !== "device") {
       const url = secureURL(response.auth_url)
-      if (url) return { ...base, url, flow: "callback" }
+      if (url && (platform !== "gemini" || new URL(url).origin === "https://accounts.google.com")) {
+        return { ...base, url, flow: "callback" }
+      }
     }
   }
   throw new Error("网关未返回完整的授权信息，请重新生成。")
@@ -72,11 +74,13 @@ const errorMessages: Record<string, string> = {
   oauth_session_expired: "授权会话已过期，请重新生成授权。",
   oauth_access_denied: "你已在 xAI 拒绝授权；如需授权，请重新生成。",
   credential_exists: "此账号已在认证文件中，本次未创建新凭据。",
+  gemini_oauth_not_configured: "请先在服务端配置 Gemini OAuth 客户端 ID、客户端密钥和 Google Cloud 项目 ID。",
+  oauth_account_mismatch: "请选择此认证文件原先绑定的 Google 账号，再重新授权。",
 }
 
-export function AuthOAuthDialog({ defaultPlatform, onClose }: { defaultPlatform?: string; onClose: () => void }) {
+export function AuthOAuthDialog({ defaultPlatform, providerID, onClose }: { defaultPlatform?: string; providerID?: number; onClose: () => void }) {
   const qc = useQueryClient()
-  const [platform, setPlatform] = useState<Platform>(defaultPlatform === "grok" || defaultPlatform === "claude" ? defaultPlatform : "codex")
+  const [platform, setPlatform] = useState<Platform>(providerID ? "gemini" : defaultPlatform === "grok" || defaultPlatform === "claude" || defaultPlatform === "gemini" ? defaultPlatform : "codex")
   const [session, setSession] = useState<LoginSession | null>(null)
   const [callback, setCallback] = useState("")
   const [name, setName] = useState("")
@@ -104,7 +108,7 @@ export function AuthOAuthDialog({ defaultPlatform, onClose }: { defaultPlatform?
       await task(request.signal)
     } catch (err) {
       if (request.signal.aborted) return
-      if (err instanceof ApiError && ["oauth_session_expired", "oauth_access_denied", "oauth_exchange_failed", "credential_exists"].includes(err.code)) reset()
+      if (err instanceof ApiError && ["oauth_session_expired", "oauth_access_denied", "oauth_exchange_failed", "credential_exists", "oauth_account_mismatch"].includes(err.code)) reset()
       setError(err instanceof ApiError ? errorMessages[err.code] ?? err.message : err instanceof Error ? err.message : "授权失败，请重试。")
     } finally {
       current.current = null
@@ -118,7 +122,7 @@ export function AuthOAuthDialog({ defaultPlatform, onClose }: { defaultPlatform?
   function start() {
     return run(async (signal) => {
       const result = await api<StartResponse>("/api/admin/auth/oauth/start", {
-        method: "POST", body: JSON.stringify({ platform }), signal,
+        method: "POST", body: JSON.stringify({ platform, provider_id: providerID }), signal,
       })
       if (signal.aborted) return
       setSession(loginSession(platform, result))
@@ -144,7 +148,7 @@ export function AuthOAuthDialog({ defaultPlatform, onClose }: { defaultPlatform?
         }
         void qc.invalidateQueries({ queryKey: ["providers"] })
         void qc.invalidateQueries({ queryKey: ["routes"] })
-        notifySuccess("授权凭据已保存", result.model_sync?.status === "error" ? "模型同步未完成，可稍后从认证文件页面重试。" : undefined)
+        notifySuccess(providerID ? "授权凭据已更新" : "授权凭据已保存", result.model_sync?.status === "error" ? "模型同步未完成，可稍后从认证文件页面重试。" : undefined)
         onClose()
         return
       }
@@ -161,11 +165,11 @@ export function AuthOAuthDialog({ defaultPlatform, onClose }: { defaultPlatform?
     <Dialog open onOpenChange={(open) => { if (!open) close() }}>
       <DialogContent className="max-w-xl">
         <DialogHeader>
-          <DialogTitle>添加 OAuth 授权</DialogTitle>
-          <DialogDescription>{platform === "grok" ? "Grok 使用 xAI 官方设备授权，不需要粘贴回调地址。" : "在浏览器完成授权，再把回调地址粘贴回来。"}</DialogDescription>
+          <DialogTitle>{providerID ? "重新授权 Gemini" : "添加 OAuth 授权"}</DialogTitle>
+          <DialogDescription>{platform === "grok" ? "Grok 使用 xAI 官方设备授权，不需要粘贴回调地址。" : platform === "gemini" ? "使用 Google 账号授权 Gemini Developer API。跳转到 127.0.0.1 后，即使页面打不开，也请复制完整地址粘贴回来。" : "在浏览器完成授权，再把回调地址粘贴回来。"}</DialogDescription>
         </DialogHeader>
 
-        {!session ? (
+        {!session ? !providerID && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="oauth-platform">平台</Label>
             <select id="oauth-platform" value={platform} disabled={busy} onChange={(e) => { setPlatform(e.target.value as Platform); setName(""); setError("") }} className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">
@@ -185,18 +189,20 @@ export function AuthOAuthDialog({ defaultPlatform, onClose }: { defaultPlatform?
                 </>
               )}
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="oauth-name">名称</Label>
-              <Input id="oauth-name" value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="oauth-priority">优先级（数字越大越优先）</Label>
-              <Input id="oauth-priority" type="number" min={0} step={1} value={priority} disabled={busy} onChange={(e) => setPriority(e.target.value)} />
-            </div>
+            {!providerID && <>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="oauth-name">名称</Label>
+                <Input id="oauth-name" value={name} disabled={busy} onChange={(e) => setName(e.target.value)} />
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="oauth-priority">优先级（数字越大越优先）</Label>
+                <Input id="oauth-priority" type="number" min={0} step={1} value={priority} disabled={busy} onChange={(e) => setPriority(e.target.value)} />
+              </div>
+            </>}
             {session.flow === "callback" && (
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="oauth-callback">回调地址（授权后从浏览器地址栏复制）</Label>
-                <Input id="oauth-callback" value={callback} disabled={busy} onChange={(e) => setCallback(e.target.value)} placeholder="http://localhost:…?code=…" className="font-mono text-xs" />
+                <Input id="oauth-callback" value={callback} disabled={busy} onChange={(e) => setCallback(e.target.value)} placeholder={platform === "gemini" ? "http://127.0.0.1:53682/oauth2/callback?…" : "http://localhost:…?code=…"} className="font-mono text-xs" />
               </div>
             )}
           </div>
@@ -207,7 +213,7 @@ export function AuthOAuthDialog({ defaultPlatform, onClose }: { defaultPlatform?
 
         <DialogFooter>
           <Button variant="outline" onClick={close}>取消</Button>
-          {session && <Button variant="outline" disabled={busy} onClick={reset}>返回平台选择</Button>}
+          {session && <Button variant="outline" disabled={busy} onClick={reset}>{providerID ? "重新生成" : "返回平台选择"}</Button>}
           {!session ? (
             <Button onClick={() => void start()} disabled={busy}>{busy ? "生成中…" : platform === "grok" ? "获取 xAI 设备码" : "生成授权地址"}</Button>
           ) : (

@@ -35,6 +35,7 @@ type Config struct {
 	StreamStartTimeout                            time.Duration
 	StreamIdleTimeout                             time.Duration
 	CORSOrigins                                   string
+	GeminiOAuth                                   GeminiOAuthConfig
 }
 
 const (
@@ -174,6 +175,7 @@ type Provider struct {
 	KeySelectionMode        string  `json:"key_selection_mode"`
 	ProtocolPolicy          string  `json:"protocol_policy"`
 	ProtocolPreference      string  `json:"protocol_preference"`
+	OutputMode              string  `json:"output_mode"`
 	ImageMode               string  `json:"image_mode"`
 	ImageOuterModel         string  `json:"image_outer_model"`
 	APIKeyCount             int     `json:"api_key_count"`
@@ -804,6 +806,7 @@ func (a *App) migrate(ctx context.Context) error {
 		{"providers", "key_selection_mode", "TEXT NOT NULL DEFAULT 'configured'"},
 		{"providers", "protocol_policy", "TEXT NOT NULL DEFAULT 'auto'"},
 		{"providers", "protocol_preference", "TEXT NOT NULL DEFAULT ''"},
+		{"providers", "output_mode", "TEXT NOT NULL DEFAULT 'auto'"},
 		{"providers", "image_mode", "TEXT NOT NULL DEFAULT 'legacy'"},
 		{"providers", "image_outer_model", "TEXT NOT NULL DEFAULT ''"},
 		{"providers", "multi_key_initialized", "INTEGER NOT NULL DEFAULT 0"},

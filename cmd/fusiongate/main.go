@@ -76,6 +76,10 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
+	geminiSecret, err := secretEnv("FUSIONGATE_GEMINI_OAUTH_CLIENT_SECRET")
+	if err != nil {
+		log.Fatal(err)
+	}
 	cfg := fusiongate.Config{
 		Addr:                   listenAddr(os.Getenv("FUSIONGATE_ADDR")),
 		DataDir:                os.Getenv("FUSIONGATE_DATA_DIR"),
@@ -88,6 +92,11 @@ func main() {
 		StreamStartTimeout:     envDuration("FUSIONGATE_STREAM_START_TIMEOUT", 0),
 		StreamIdleTimeout:      envDuration("FUSIONGATE_STREAM_IDLE_TIMEOUT", 5*time.Minute),
 		CORSOrigins:            strings.TrimSpace(os.Getenv("FUSIONGATE_CORS_ORIGINS")),
+		GeminiOAuth: fusiongate.GeminiOAuthConfig{
+			ClientID:     strings.TrimSpace(os.Getenv("FUSIONGATE_GEMINI_OAUTH_CLIENT_ID")),
+			ClientSecret: strings.TrimSpace(geminiSecret),
+			ProjectID:    strings.TrimSpace(os.Getenv("FUSIONGATE_GEMINI_OAUTH_PROJECT_ID")),
+		},
 	}
 	if cfg.DataDir == "" {
 		cfg.DataDir = filepath.Join(".", "data")

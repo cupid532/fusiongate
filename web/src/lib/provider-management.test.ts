@@ -16,6 +16,11 @@ describe("channel patch contracts", () => {
   it("clears a group explicitly and serializes new protocols", () => {
     expect(providerPatch({ ...baseline, group_id: 0, protocol_method: "messages" }, baseline)).toEqual({ clear_group: true, protocol_policy: "fixed", protocol_preference: "messages" })
   })
+  it("submits an output mode only after it changes", () => {
+    expect(providerPatch({ ...baseline, notes: "Updated" }, baseline)).not.toHaveProperty("output_mode")
+    expect(providerPatch({ ...baseline, output_mode: "stream" }, baseline)).toEqual({ output_mode: "stream" })
+    expect(providerForm(null).output_mode).toBe("auto")
+  })
   it("validates numeric limits and disallows credential-bearing or non-HTTP URLs", () => {
     expect(validateProviderForm({ ...baseline, request_timeout_ms: 999, priority: -1, baseURL: "ftp://upstream.example", websiteURL: "https://name:password@upstream.example" })).toMatchObject({ request_timeout_ms: expect.any(String), priority: expect.any(String), baseURL: expect.any(String), websiteURL: expect.any(String) })
     expect(validateProviderForm(baseline)).toEqual({})

@@ -40,6 +40,7 @@ const platformLabels: Record<string, string> = {
   codex: "Codex (ChatGPT)",
   claude: "Claude",
   grok: "Grok (xAI)",
+  gemini: "Gemini (Google)",
 }
 
 function platformOf(p: Provider): string {
@@ -89,8 +90,13 @@ function healthDot(status: string) {
 }
 
 function isExpiredOrExpiring(p: Provider): boolean {
-  if (!p.auth_expires_at) return false
-  return new Date(p.auth_expires_at) < new Date(Date.now() + 86_400_000)
+  if (p.type === "gemini_oauth" && p.has_refresh_token && p.auth_status === "ready") {
+    // Google access tokens are short-lived; a renewable token is not an
+    // expiring account. Surface actual expiry or a refresh failure instead.
+    return Boolean(p.auth_expires_at && Date.parse(p.auth_expires_at) <= Date.now())
+  }
+  if (p.auth_status === "refresh_failed" || p.auth_status === "expired") return true
+  return Boolean(p.auth_expires_at && Date.parse(p.auth_expires_at) < Date.now() + 86_400_000)
 }
 
 type FilterTab = "all" | "enabled" | "disabled" | "unhealthy" | "expiring"
@@ -104,7 +110,7 @@ export function AuthFiles() {
   // Dialog states
   const [importOpen, setImportOpen] = useState(false)
   const [oauthOpen, setOauthOpen] = useState(false)
-  const [reauthPlatform, setReauthPlatform] = useState("")
+  const [reauthProvider, setReauthProvider] = useState<Provider | null>(null)
   const [modelPickerOpen, setModelPickerOpen] = useState(false)
   const [modelPickerProvider, setModelPickerProvider] = useState<Provider | null>(null)
 
@@ -149,9 +155,7 @@ export function AuthFiles() {
       enabled: searched.filter((p) => p.enabled && !p.archived).length,
       disabled: searched.filter((p) => !p.enabled || p.archived).length,
       unhealthy: searched.filter((p) => p.health_check_status === "unhealthy").length,
-      expiring: searched.filter(
-        (p) => p.auth_expires_at && new Date(p.auth_expires_at) < new Date(Date.now() + 86_400_000),
-      ).length,
+      expiring: searched.filter(isExpiredOrExpiring).length,
     }),
     [searched],
   )
@@ -161,16 +165,13 @@ export function AuthFiles() {
     if (filterTab === "enabled") return searched.filter((p) => p.enabled && !p.archived)
     if (filterTab === "disabled") return searched.filter((p) => !p.enabled || p.archived)
     if (filterTab === "unhealthy") return searched.filter((p) => p.health_check_status === "unhealthy")
-    if (filterTab === "expiring")
-      return searched.filter(
-        (p) => p.auth_expires_at && new Date(p.auth_expires_at) < new Date(Date.now() + 86_400_000),
-      )
+    if (filterTab === "expiring") return searched.filter(isExpiredOrExpiring)
     return searched
   }, [searched, filterTab])
 
   // Group filtered non-codex providers by platform
   const nonCodexGroups = useMemo(() => {
-    const order = ["grok", "claude"]
+    const order = ["grok", "claude", "gemini"]
     const map = new Map<string, Provider[]>()
     for (const p of filtered) {
       const key = platformOf(p)
@@ -249,7 +250,7 @@ export function AuthFiles() {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">认证文件</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理 Codex / Claude / Grok 的 OAuth 凭据。</p>
+          <p className="mt-1 text-sm text-muted-foreground">管理 Codex / Claude / Grok / Gemini 的 OAuth 凭据。</p>
         </div>
         <div className="flex flex-wrap gap-2">
           {multiSelect && selected.size > 0 && (
@@ -544,11 +545,11 @@ export function AuthFiles() {
                                 >
                                   <ScanSearch className="h-4 w-4" />
                                 </Button>
-                                {isExpiredOrExpiring(p) && (
+                                {(isExpiredOrExpiring(p) || (p.type === "gemini_oauth" && p.auth_account_id)) && (
                                   <Button
                                     variant="ghost"
                                     size="icon"
-                                    onClick={() => { setReauthPlatform(platformOf(p)); setOauthOpen(true) }}
+                                    onClick={() => { setReauthProvider(p); setOauthOpen(true) }}
                                     aria-label={`重新授权 ${p.name}`}
                                     title="重新授权"
                                   >
@@ -582,7 +583,7 @@ export function AuthFiles() {
 
       {/* ---- Dialogs ---- */}
       <AuthImportDialog open={importOpen} onOpenChange={setImportOpen} />
-      {oauthOpen && <AuthOAuthDialog defaultPlatform={reauthPlatform} onClose={() => { setOauthOpen(false); setReauthPlatform("") }} />}
+      {oauthOpen && <AuthOAuthDialog defaultPlatform={reauthProvider ? platformOf(reauthProvider) : undefined} providerID={reauthProvider?.type === "gemini_oauth" && reauthProvider.auth_account_id ? reauthProvider.id : undefined} onClose={() => { setOauthOpen(false); setReauthProvider(null) }} />}
       {modelPickerProvider && (
         <ModelPicker
           open={modelPickerOpen}
@@ -701,7 +702,7 @@ function AuthImportDialog({ open, onOpenChange }: { open: boolean; onOpenChange:
       <DialogContent className="max-h-[85vh] max-w-2xl overflow-y-auto">
         <DialogHeader>
           <DialogTitle>导入认证文件</DialogTitle>
-          <DialogDescription>粘贴 OAuth 凭据 JSON（Codex / Claude / Grok），系统会先预览。</DialogDescription>
+          <DialogDescription>粘贴 OAuth 凭据 JSON（Codex / Claude / Grok / Gemini），系统会先预览。</DialogDescription>
         </DialogHeader>
 
         {step === "paste" ? (

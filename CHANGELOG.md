@@ -1,5 +1,11 @@
 # Changelog
 
+## V3.73
+
+- Add a per-channel output mode: adaptive, streaming, or non-streaming. Adaptive keeps each channel's existing request behavior; an explicit mode asks the upstream for SSE or one JSON response and converts the result for the client.
+- Add Gemini Developer API OAuth with an operator-owned Google Cloud Desktop client: PKCE login, encrypted credentials, automatic refresh, and same-account reauthorization without recreating the channel.
+- Discover models and forward native Gemini requests with the authorized account and Cloud quota project. This does not use Gemini CLI or Vertex AI account entitlements.
+
 ## V3.72
 
 - Preselect image generation and audio (TTS and transcription) when creating a downstream access key in the console. Either option can be unchecked, and existing keys are unchanged.

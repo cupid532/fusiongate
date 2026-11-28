@@ -7,7 +7,9 @@ import {
   PROVIDER_KEY_SELECTION_MODE_HELP, PROVIDER_KEY_SELECTION_MODE_LABELS,
   type Provider, type ProviderKeySelectionMode,
 } from "@/lib/types"
+import { outputModeLabel } from "@/lib/output-modes"
 import { protocolMethodLabel, supportsProtocolMethod } from "@/lib/protocol-methods"
+import { OutputModeSelect } from "@/components/OutputModeSelect"
 import { ProtocolMethodSelect } from "@/components/ProtocolMethodSelect"
 import { ProviderManagementCard } from "@/components/ProviderManagementCard"
 import { ProviderCreateDialog } from "@/components/ProviderCreateDialog"
@@ -199,9 +201,10 @@ function ProviderEditDialog({
               </div>
             </ProviderManagementCard>
 
-            <ProviderManagementCard id="provider-routing" title="转发与调度" summary={`${protocolMethodLabel(methodChanged ? form.protocol_method === "auto" ? "auto" : "fixed" : active?.protocol_policy, methodChanged ? form.protocol_method === "auto" ? "" : form.protocol_method : active?.protocol_preference)} · 优先级 ${form.priority}`} expanded={section === "routing"} onToggle={() => toggle("routing")}>
+            <ProviderManagementCard id="provider-routing" title="转发与调度" summary={`${protocolMethodLabel(methodChanged ? form.protocol_method === "auto" ? "auto" : "fixed" : active?.protocol_policy, methodChanged ? form.protocol_method === "auto" ? "" : form.protocol_method : active?.protocol_preference)} · ${outputModeLabel(form.output_mode)} · 优先级 ${form.priority}`} expanded={section === "routing"} onToggle={() => toggle("routing")}>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5"><Label htmlFor="provider-protocol-method">接口方式</Label><ProtocolMethodSelect id="provider-protocol-method" type={form.type} value={form.protocol_method} onChange={(method) => { set("protocol_method", method); setMethodChanged(true) }} /><p className="text-xs text-muted-foreground">自适应：客户端协议渠道支持时原样透传，不支持时自动转换到渠道可用的接口。固定：只使用选定的上游接口，其他客户端协议自动转换。</p>{active?.passthrough_supported === false && <p className="text-xs text-amber-700 dark:text-amber-400">{active.passthrough_reason || "该专用渠道不参与推理路由。"}</p>}</div>
+                <div className="space-y-1.5"><Label htmlFor="provider-output-mode">输出模式</Label><OutputModeSelect id="provider-output-mode" value={form.output_mode} onChange={(mode) => set("output_mode", mode)} /><p className="text-xs text-muted-foreground">自适应：跟随客户端是否要求流式。流式：始终向上游请求流式，客户端要求 JSON 时由本机汇总。非流式：始终向上游请求完整 JSON。</p></div>
                 <div className="space-y-1.5"><Label htmlFor="provider-priority">优先级（数字越大越优先）</Label><Input id="provider-priority" aria-invalid={dirty && !!validation.priority || undefined} type="number" min={0} value={form.priority} onChange={(event) => set("priority", Number(event.target.value))} />{dirty && validation.priority && <p className="text-xs text-destructive">{validation.priority}</p>}</div>
                 <div className="space-y-1.5"><Label htmlFor="provider-key-mode">Key 优选策略</Label><select id="provider-key-mode" value={form.key_selection_mode} onChange={(event) => set("key_selection_mode", event.target.value as ProviderKeySelectionMode)} className="h-9 w-full rounded-md border border-input bg-transparent px-3 text-sm">{Object.entries(PROVIDER_KEY_SELECTION_MODE_LABELS).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select><p className="text-xs text-muted-foreground">{PROVIDER_KEY_SELECTION_MODE_HELP[form.key_selection_mode]}</p></div>
                 <div className="space-y-1.5"><Label htmlFor="provider-egress">渠道默认出口</Label><EgressSelect id="provider-egress" value={form.ip_pool_node_id ? `node:${form.ip_pool_node_id}` : "direct"} onChange={(value) => set("ip_pool_node_id", value === "direct" ? 0 : Number(value.slice(5)))} nodes={nodes} disabled={nodesQuery.isPending || nodesQuery.isError} /><p className="text-xs text-muted-foreground">只影响继承渠道出口的 Key；独立节点和强制直连不变。</p>{nodesQuery.isError && <QueryError error={nodesQuery.error} onRetry={() => void nodesQuery.refetch()} className="p-3" />}{!nodesQuery.isPending && !nodesQuery.isError && !nodes.some((node) => node.enabled) && <p className="text-xs text-muted-foreground">暂无启用节点，可在 IP 池添加出口。</p>}</div>

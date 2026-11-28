@@ -343,7 +343,7 @@ func officialPricingCatalogName(providerType, upstreamModel string) string {
 		return ""
 	case "grok", "grok_oauth", "grok_console", "grok_web":
 		return "grok"
-	case "gemini", "gemini_cli":
+	case "gemini", "gemini_cli", geminiOAuthProviderType:
 		return "gemini"
 	case "anthropic", "anthropic_compatible", "claude_oauth":
 		return "claude"

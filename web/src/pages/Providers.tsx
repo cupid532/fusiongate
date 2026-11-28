@@ -30,7 +30,7 @@ import { QueryError } from "@/components/ui/query-error"
 import { StatCard } from "@/components/ui/stat-card"
 
 type Filter = "all" | "enabled" | "disabled" | "archived"
-const typeLabels: Record<string, string> = { openai: "OpenAI", grok: "Grok", openrouter: "OpenRouter", openai_compatible: "OpenAI 兼容", anthropic: "Anthropic 官方", anthropic_compatible: "Anthropic 兼容", claude_oauth: "Claude OAuth", codex_oauth: "Codex OAuth", grok_oauth: "Grok OAuth", gemini: "Gemini", opencode: "OpenCode" }
+const typeLabels: Record<string, string> = { openai: "OpenAI", grok: "Grok", openrouter: "OpenRouter", openai_compatible: "OpenAI 兼容", anthropic: "Anthropic 官方", anthropic_compatible: "Anthropic 兼容", claude_oauth: "Claude OAuth", codex_oauth: "Codex OAuth", grok_oauth: "Grok OAuth", gemini: "Gemini", gemini_oauth: "Gemini OAuth", opencode: "OpenCode" }
 const selectClass = "h-8 max-w-44 rounded-md border border-input bg-background px-2 text-xs"
 const emptyProviders: Provider[] = []
 
