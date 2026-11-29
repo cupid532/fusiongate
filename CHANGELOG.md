@@ -1,5 +1,9 @@
 # Changelog
 
+## V3.76
+
+- Restore Gemini pricing sync after Google moved its official pricing tables to AI Studio Markdoc. Read the Standard paid token rates and keep compatibility with the previous HTML page.
+
 ## V3.75
 
 - Group the model price catalog by named model families such as DeepSeek and Qwen instead of pooling them under “其他模型”. Billing categories are unchanged.

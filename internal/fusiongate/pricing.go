@@ -577,6 +577,9 @@ var (
 )
 
 func parseGeminiPricing(body []byte) (map[string]officialModelPrice, error) {
+	if prices := geminiMarkdownPrices(string(body), time.Now().UTC()); len(prices) > 0 {
+		return prices, nil
+	}
 	out := map[string]officialModelPrice{}
 	for _, rawSection := range strings.Split(string(body), `<div class="models-section">`)[1:] {
 		section := []byte(rawSection)

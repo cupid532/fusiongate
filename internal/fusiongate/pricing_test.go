@@ -110,6 +110,49 @@ func TestParseGeminiPricingReadsStandardTier(t *testing.T) {
 	}
 }
 
+func TestGeminiMarkdocStandardRates(t *testing.T) {
+	page := "## Example\n*[`gemini-example`](/docs/models/gemini-example)*\n" + `
+{% tabs %}
+{% tab title="Standard" %}
+{% table %}
+* Feature
+* Free Tier
+* Paid Tier, per 1M tokens in USD
+---
+* Input price
+* Free of charge
+* $2, prompts <= 200k tokens
+  $4, prompts > 200k tokens
+---
+* Output price (including thinking tokens)
+* Not available
+* $12 through November 30, 2026.
+  $18 starting December 1, 2026.
+---
+* Context caching price
+* Not available
+* $0.20
+  $4.50 / 1,000,000 tokens per hour (storage price)
+{% /table %}
+{% /tab %}
+{% /tabs %}`
+	for _, tc := range []struct {
+		day  string
+		want int64
+	}{{"2026-11-30", 12_000_000}, {"2026-12-01", 18_000_000}} {
+		at, _ := time.Parse(time.DateOnly, tc.day)
+		p := geminiMarkdownPrices(page, at)["gemini-example"]
+		if p.InputMicros != 2_000_000 || p.LongInputMicros != 4_000_000 || p.LongContextThreshold != 200_001 || p.OutputMicros != tc.want || p.CachedMicros != 200_000 {
+			t.Fatalf("%s: unexpected rates %+v", tc.day, p)
+		}
+	}
+	for _, bad := range []string{strings.Replace(page, `title="Standard"`, `title="Batch"`, 1), strings.Replace(page, "per 1M tokens", "per request", 1)} {
+		if _, err := parseGeminiPricing([]byte(bad)); err == nil {
+			t.Fatal("accepted non-standard or per-request pricing")
+		}
+	}
+}
+
 func TestParseAnthropicPricingReadsOfficialModelTable(t *testing.T) {
 	body := []byte(`
 | Model | Base Input Tokens | 5m Cache Writes | 1h Cache Writes | Cache Hits & Refreshes | Output Tokens |
