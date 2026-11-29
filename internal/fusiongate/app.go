@@ -1226,6 +1226,7 @@ func (a *App) Router() http.Handler {
 	mux.HandleFunc("/api/admin/models", a.admin(a.adminModels))
 	mux.HandleFunc("/api/admin/models/", a.admin(a.modelByName))
 	mux.HandleFunc("/api/admin/pricing", a.admin(a.pricing))
+	mux.HandleFunc("/api/admin/model-prices", a.admin(a.modelPrices))
 	mux.HandleFunc("/api/admin/keys", a.admin(a.keys))
 	mux.HandleFunc("/api/admin/keys/", a.admin(a.keyByID))
 	mux.HandleFunc("/api/admin/dashboard", a.admin(a.dashboard))

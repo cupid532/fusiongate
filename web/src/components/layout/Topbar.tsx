@@ -11,6 +11,7 @@ const titles: Record<string, string> = {
   providers: "上游渠道",
   ippool: "IP 池",
   routes: "模型路由",
+  prices: "模型价格",
   keys: "访问密钥",
   usage: "用量与费用",
   requests: "请求账本",

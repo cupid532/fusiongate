@@ -1,5 +1,9 @@
 # Changelog
 
+## V3.74
+
+- Add a console model price page. It lists each public model with input, cached-read, output, and long-context prices, a 24-hour availability strip from the request ledger, and a daily cost estimate from today's usage.
+
 ## V3.73
 
 - Add a per-channel output mode: adaptive, streaming, or non-streaming. Adaptive keeps each channel's existing request behavior; an explicit mode asks the upstream for SSE or one JSON response and converts the result for the client.

@@ -11,4 +11,6 @@ it("keeps field compatibility out of the main navigation", () => {
   expect(screen.getByRole("button", { name: "系统设置" }).getAttribute("aria-current")).toBe("page")
   expect(isPage("capabilities")).toBe(false)
   expect(isPage("settings")).toBe(true)
+  expect(isPage("prices")).toBe(true)
+  expect(screen.getByRole("button", { name: "模型价格" })).toBeDefined()
 })

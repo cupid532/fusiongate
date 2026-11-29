@@ -8,6 +8,7 @@ import {
   Route,
   KeyRound,
   BarChart3,
+  Coins,
   ScrollText,
   Settings2,
   Octagon,
@@ -19,7 +20,7 @@ import {
 import { cn } from "@/lib/utils"
 import { useTheme } from "@/providers/theme"
 
-export type Page = "dashboard" | "authfiles" | "providers" | "ippool" | "routes" | "keys" | "usage" | "requests" | "settings"
+export type Page = "dashboard" | "authfiles" | "providers" | "ippool" | "routes" | "prices" | "keys" | "usage" | "requests" | "settings"
 
 const navItems: { page: Page; label: string; icon: typeof LayoutDashboard }[] = [
   { page: "dashboard", label: "概览", icon: LayoutDashboard },
@@ -27,6 +28,7 @@ const navItems: { page: Page; label: string; icon: typeof LayoutDashboard }[] = 
   { page: "providers", label: "上游渠道", icon: Server },
   { page: "ippool", label: "IP 池", icon: Network },
   { page: "routes", label: "模型路由", icon: Route },
+  { page: "prices", label: "模型价格", icon: Coins },
   { page: "keys", label: "访问密钥", icon: KeyRound },
   { page: "usage", label: "用量与费用", icon: BarChart3 },
   { page: "requests", label: "请求账本", icon: ScrollText },
@@ -147,7 +149,7 @@ export function Sidebar({
           })}
         </nav>
 
-        <a href="#routes" onClick={() => onNavigate("routes")} className="sidebar-note mt-auto mb-5">
+        <a href="#prices" onClick={() => onNavigate("prices")} className="sidebar-note mt-auto mb-5">
           <span className="eyebrow">BUILT TO CONNECT</span>
           <span>不同模型。<br />同一个引力中心。</span>
           <ArrowUpRight size={17} />

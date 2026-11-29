@@ -11,6 +11,7 @@ const Keys = lazy(() => import("./pages/Keys").then((m) => ({ default: m.Keys })
 const Requests = lazy(() => import("./pages/Requests").then((m) => ({ default: m.Requests })))
 const IPPool = lazy(() => import("./pages/IPPool").then((m) => ({ default: m.IPPool })))
 const Routes = lazy(() => import("./pages/Routes").then((m) => ({ default: m.Routes })))
+const ModelPrices = lazy(() => import("./pages/ModelPrices").then((m) => ({ default: m.ModelPrices })))
 const Usage = lazy(() => import("./pages/Usage").then((m) => ({ default: m.Usage })))
 const AuthFiles = lazy(() => import("./pages/AuthFiles").then((m) => ({ default: m.AuthFiles })))
 const Settings = lazy(() => import("./pages/Settings").then((m) => ({ default: m.Settings })))
@@ -94,6 +95,8 @@ function pageContent(page: Page) {
       return <IPPool />
     case "routes":
       return <Routes />
+    case "prices":
+      return <ModelPrices />
     case "keys":
       return <Keys />
     case "usage":
