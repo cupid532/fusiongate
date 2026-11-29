@@ -1,5 +1,9 @@
 # Changelog
 
+## V3.75
+
+- Group the model price catalog by named model families such as DeepSeek and Qwen instead of pooling them under “其他模型”. Billing categories are unchanged.
+
 ## V3.74
 
 - Add a console model price page. It lists each public model with input, cached-read, output, and long-context prices, a 24-hour availability strip from the request ledger, and a daily cost estimate from today's usage.

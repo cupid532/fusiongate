@@ -8,6 +8,18 @@ import (
 	"time"
 )
 
+func TestModelPriceFamily(t *testing.T) {
+	for model, want := range map[string]string{
+		"deepseek-chat": "DeepSeek", "cline-pass/DeepSeek-v4-flash": "DeepSeek", "deepseek-ai/R1": "DeepSeek",
+		"qwen3.5-plus": "Qwen", "openai/gpt-5": "OpenAI", "claude-sonnet-4": "Claude",
+		"Acme/vision-large": "Acme", "Nova-v2": "Nova",
+	} {
+		if got := modelPriceFamily(model); got != want {
+			t.Errorf("modelPriceFamily(%q) = %q, want %q", model, got, want)
+		}
+	}
+}
+
 func TestModelPricesGroupsEnabledRoutesAndLedger(t *testing.T) {
 	a, err := New(testConfig(t))
 	if err != nil {

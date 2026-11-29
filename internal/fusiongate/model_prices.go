@@ -156,12 +156,13 @@ func (a *App) modelPriceGroups(ctx context.Context, nowUTC time.Time) ([]modelPr
 				m.Hours = append(m.Hours, modelPriceHour{Start: from.Add(time.Duration(i) * time.Hour).Format(time.RFC3339), Requests: b.requests, SuccessRate: b.rate(), TtfbP50MS: b.p50()})
 			}
 		}
-		id := balanceCategory("", m.ID)
+		name := modelPriceFamily(m.ID)
+		id := strings.ToLower(name)
 		i, ok := indices[id]
 		if !ok {
 			i = len(groups)
 			indices[id] = i
-			groups = append(groups, modelPriceGroup{ID: id, Name: balanceCategoryLabel(id)})
+			groups = append(groups, modelPriceGroup{ID: id, Name: name})
 		}
 		g := &groups[i]
 		g.Models = append(g.Models, m)
@@ -171,6 +172,55 @@ func (a *App) modelPriceGroups(ctx context.Context, nowUTC time.Time) ([]modelPr
 		}
 	}
 	return groups, rows.Err()
+}
+
+// Catalog families are display labels, not the fixed accounting buckets used by balanceCategory.
+func modelPriceFamily(publicName string) string {
+	if id := balanceCategory("", publicName); id != "other" {
+		return balanceCategoryLabel(id)
+	}
+	parts := strings.Split(strings.TrimSpace(publicName), "/")
+	model := parts[len(parts)-1]
+	stem := model
+	if i := strings.IndexAny(stem, "-_.:0123456789 "); i > 0 {
+		stem = stem[:i]
+	}
+	brand := func(s string) string {
+		switch strings.ToLower(s) {
+		case "deepseek", "deepseek-ai":
+			return "DeepSeek"
+		case "qwen", "qwq", "qvq":
+			return "Qwen"
+		case "kimi", "moonshot", "moonshotai":
+			return "Kimi"
+		case "glm", "chatglm", "zai-org", "zhipuai":
+			return "GLM"
+		case "minimax":
+			return "MiniMax"
+		case "mistral", "mixtral", "codestral", "mistralai":
+			return "Mistral"
+		case "llama", "meta-llama":
+			return "Llama"
+		case "gemma":
+			return "Gemma"
+		case "doubao":
+			return "Doubao"
+		}
+		return ""
+	}
+	if label := brand(stem); label != "" {
+		return label
+	}
+	if len(parts) > 1 {
+		owner := parts[len(parts)-2]
+		if label := brand(owner); label != "" {
+			return label
+		}
+		if owner != "" && !strings.EqualFold(owner, "models") {
+			return owner
+		}
+	}
+	return stem
 }
 
 func (a *App) modelPriceLedger(ctx context.Context, from, today, until time.Time) (map[string]*modelPriceStats, error) {
