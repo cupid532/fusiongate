@@ -151,15 +151,19 @@ export function Requests() {
   const pageParams = usePageParams()
   const confirm = useConfirm()
   const [animateParent] = useAutoAnimate({ duration: 200 })
-  const [status, setStatus] = useState<StatusFilter>("all")
+  // Deep links (e.g. the overview's "24h 失败" tile) can preset status and range.
+  const [status, setStatus] = useState<StatusFilter>(() => {
+    const value = pageParams.get("status")
+    return value === "running" || value === "success" || value === "failed" ? value : "all"
+  })
   const [q, setQ] = useState("")
   // The query keys off the debounced value; the input stays fully responsive.
   const debouncedQ = useDebounced(q, 350)
   const [providerId, setProviderId] = useState(() => new URLSearchParams(location.hash.split("?")[1]).get("provider") || "")
   useEffect(() => { setProviderId(pageParams.get("provider") || "") }, [pageParams])
   const [apiKeyId, setApiKeyId] = useState("")
-  const [range, setRange] = useState("")
-  const [rangeAnchor, setRangeAnchor] = useState(0)
+  const [range, setRange] = useState(() => { const value = pageParams.get("range") || ""; return ["1h", "24h", "7d"].includes(value) ? value : "" })
+  const [rangeAnchor, setRangeAnchor] = useState(() => Date.now())
   const [exactGranularity, setExactGranularity] = useState<TimeGranularity>("day")
   const [exactValue, setExactValue] = useState("")
   const exactRange = useMemo(() => exactValue ? exactTimeRange(exactGranularity, exactValue) : null, [exactGranularity, exactValue])

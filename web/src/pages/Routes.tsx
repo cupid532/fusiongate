@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { motion } from "motion/react"
-import { Check, Coins, Pencil, Plus, RefreshCw, Search, Trash2, X, GitBranch, CheckCircle2, XCircle, Tag } from "lucide-react"
+import { Check, Coins, Pencil, Plus, RefreshCw, Search, Trash2, X, ChevronRight, ArrowRightLeft, ChevronsDownUp, ChevronsUpDown } from "lucide-react"
 import { api } from "@/lib/api"
 import type { ModelAlias, PricingStatus, PricingSyncResult, Route, RoutingSettings } from "@/lib/types"
 import { ROUTING_STRATEGY_HELP, ROUTING_STRATEGY_LABELS } from "@/lib/types"
@@ -15,7 +15,10 @@ import { PricingDialog } from "@/components/PricingDialog"
 import { RouteDialog } from "@/components/RouteDialog"
 import { ModelGroupRenameDialog } from "@/components/ModelGroupRenameDialog"
 import { useConfirm, useConfirmDelete } from "@/components/ui/confirm"
-import { StatCard } from "@/components/ui/stat-card"
+import { Switch } from "@/components/ui/switch"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger, RowActionsTrigger } from "@/components/ui/dropdown-menu"
+import { useCreateIntent } from "@/lib/navigation"
+import { cn } from "@/lib/utils"
 
 const price = (micros: number) => `$${(micros / 1_000_000).toFixed(micros % 1_000_000 === 0 ? 0 : 3)}`
 const pricingSource = (source?: string) => !source ? "未定价" : source === "manual" ? "手工" : source.includes("openrouter.ai") ? "OpenRouter" : "官网"
@@ -99,6 +102,12 @@ export function Routes() {
   const [initialModel, setInitialModel] = useState("")
   const [newGroup, setNewGroup] = useState(false)
   const [renameModel, setRenameModel] = useState("")
+  // Collapsed by default once there are more than a few groups: a full page of
+  // every member of every group was ~3000px for four models. Searching expands
+  // matches automatically so a hit is never hidden behind a click.
+  const [expanded, setExpanded] = useState<Set<string>>(new Set())
+  const [expandAll, setExpandAll] = useState<boolean | null>(null)
+  useCreateIntent(() => { setEditingRoute(null); setInitialModel(""); setNewGroup(true); setRouteOpen(true) })
   const { data: allRoutes = [], isLoading } = useQuery({ queryKey: ["routes"], queryFn: () => api<Route[]>("/api/admin/routes") })
   // Only a route whose provider is enabled and not archived is a candidate the
   // gateway will actually try. A route kept for a stopped channel must not make
@@ -143,29 +152,26 @@ export function Routes() {
     aliases: aliases.length,
   }), [routes, aliases])
   const selectedRoutes = routes.filter((route) => route.public_name === pricingModel)
+  const defaultOpen = q.trim() !== "" || groups.length <= 2
+  const isOpen = (name: string) => expanded.has(name) ? !(expandAll ?? defaultOpen) : (expandAll ?? defaultOpen)
+  const allExpanded = groups.length > 0 && groups.every(([name]) => isOpen(name))
+  const toggleGroup = (name: string) => setExpanded((previous) => { const next = new Set(previous); if (next.has(name)) next.delete(name); else next.add(name); return next })
   const status = pricing?.status ?? {}
 
   return (
     <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
-      <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
-        <div><h1 className="text-2xl font-bold tracking-tight">模型路由</h1><p className="mt-1 text-sm text-muted-foreground">按规范模型组管理调用名称、渠道成员与健康感知的请求内故障转移。</p></div>
-        <div className="flex flex-wrap items-center gap-2"><div className="relative"><Search className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground" /><Input aria-label="搜索模型路由" value={q} onChange={(event) => setQ(event.target.value)} placeholder="搜索模型、别名、渠道" className="h-9 w-60 pl-8 text-xs" /></div><Button variant="outline" onClick={() => { setEditingRoute(null); setInitialModel(""); setNewGroup(false); setRouteOpen(true) }}><Plus />添加渠道成员</Button><Button onClick={() => { setEditingRoute(null); setInitialModel(""); setNewGroup(true); setRouteOpen(true) }}><Plus />新建请求模型</Button></div>
-      </div>
-
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="总路由" value={routeCounts.total} icon={<GitBranch className="h-4 w-4" />} tone="text-foreground" sub={`${groups.length} 个模型组`} />
-        <StatCard label="已启用" value={routeCounts.enabled} icon={<CheckCircle2 className="h-4 w-4" />} tone="text-emerald-600" sub="参与调度" />
-        <StatCard label="已禁用" value={routeCounts.disabled} icon={<XCircle className="h-4 w-4" />} tone="text-muted-foreground" sub="不参与调度" />
-        <StatCard label="总别名" value={routeCounts.aliases} icon={<Tag className="h-4 w-4" />} tone="text-primary" sub="模型调用别名" />
+      <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
+        <div><h1 className="text-2xl font-bold tracking-tight">模型路由</h1><p className="mt-1 text-sm text-muted-foreground">同一调用名称下的渠道组成故障转移组，按顺序尝试；可在此调整成员、别名与定价。</p></div>
+        <div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => { setEditingRoute(null); setInitialModel(""); setNewGroup(false); setRouteOpen(true) }}><Plus />添加渠道成员</Button><Button onClick={() => { setEditingRoute(null); setInitialModel(""); setNewGroup(true); setRouteOpen(true) }}><Plus />新建请求模型</Button></div>
       </div>
 
       <Card className="mb-4 overflow-hidden">
-        <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div>
+        <CardContent className="grid gap-0 p-0 lg:grid-cols-2 lg:divide-x">
+          <div className="p-4">
             {routing?.strategy === "priority_failover" ? (
               <>
                 <div className="flex flex-wrap items-center gap-2"><div className="text-sm font-semibold">候选顺序</div><Badge variant="default">{ROUTING_STRATEGY_LABELS.priority_failover}</Badge></div>
-                <div className="mt-1 text-xs text-muted-foreground">{ROUTING_STRATEGY_HELP.priority_failover}</div>
+                <div className="mt-1 text-xs leading-relaxed text-muted-foreground">{ROUTING_STRATEGY_HELP.priority_failover}</div>
               </>
             ) : (
               // The order is only stated once the server confirmed it. A settings
@@ -173,72 +179,69 @@ export function Routes() {
               // claim would then sit on screen looking exactly like a verified one.
               <div className="flex flex-wrap items-center gap-2"><div className="text-sm font-semibold">候选顺序</div><Badge variant="neutral">未知</Badge><span className="text-xs text-muted-foreground">未能读取路由设置，无法确认渠道选择顺序。</span></div>
             )}
+            {routingQuery.isError && <div className="mt-2 flex items-center gap-2 text-xs text-destructive"><span>路由设置读取失败</span><Button variant="outline" size="sm" onClick={() => void routingQuery.refetch()} disabled={routingQuery.isFetching}>重试</Button></div>}
           </div>
-          {routingQuery.isError && <div className="flex items-center gap-2 text-xs text-destructive"><span>路由设置读取失败</span><Button variant="outline" size="sm" onClick={() => void routingQuery.refetch()} disabled={routingQuery.isFetching}>重试</Button></div>}
+          <div className="flex items-start justify-between gap-3 border-t p-4 lg:border-t-0">
+            <div className="min-w-0"><div className="flex flex-wrap items-center gap-2"><div className="text-sm font-semibold">价格同步</div><Badge variant={status.pricing_last_error ? "warning" : pricing?.interval === "0s" ? "neutral" : "success"}>{pricing?.interval === "0s" ? "自动同步已关闭" : status.pricing_last_sync ? `每 ${pricing?.interval ?? "—"} 自动同步` : "等待首次同步"}</Badge></div><div className="mt-1 text-xs text-muted-foreground">官网优先，OpenRouter 兜底 · 上次 {status.pricing_last_sync ? new Date(status.pricing_last_sync).toLocaleString() : "尚未同步"}{status.pricing_last_sync ? ` · 更新 ${status.pricing_last_updated_routes ?? 0} 条路由` : ""}</div>{status.pricing_last_error && <div className="mt-1 truncate text-xs text-amber-700 dark:text-amber-400" title={status.pricing_last_error}>{status.pricing_last_error}</div>}{syncPricing.data?.errors?.length ? <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">{syncPricing.data.errors.join("；")}</div> : null}</div>
+            <Button variant="outline" size="sm" onClick={() => syncPricing.mutate()} disabled={syncPricing.isPending}><RefreshCw className={syncPricing.isPending ? "animate-spin" : ""} />立即同步</Button>
+          </div>
         </CardContent>
       </Card>
 
-      <Card className="mb-4 overflow-hidden">
-        <CardContent className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div><div className="flex flex-wrap items-center gap-2"><div className="text-sm font-semibold">模型价格同步</div><Badge variant={status.pricing_last_error ? "warning" : "success"}>{pricing?.interval === "0s" ? "自动同步已停用" : status.pricing_last_sync ? "自动同步已启用" : "等待首次同步"}</Badge><span className="text-xs text-muted-foreground">周期 {pricing?.interval ?? "—"}</span></div><div className="mt-1 text-xs text-muted-foreground">优先官网，OpenRouter 兜底 · 上次 {status.pricing_last_sync ? new Date(status.pricing_last_sync).toLocaleString() : "尚未同步"} · {status.pricing_last_sources ?? 0} 个来源 / {status.pricing_last_models ?? 0} 个价格 / 更新 {status.pricing_last_updated_routes ?? 0} 条路由</div>{status.pricing_last_error && <div className="mt-1 max-w-4xl truncate text-xs text-amber-700 dark:text-amber-400">{status.pricing_last_error}</div>}{syncPricing.data?.errors?.length ? <div className="mt-1 text-xs text-amber-700 dark:text-amber-400">{syncPricing.data.errors.join("；")}</div> : null}</div>
-          <Button variant="outline" onClick={() => syncPricing.mutate()} disabled={syncPricing.isPending}><RefreshCw className={syncPricing.isPending ? "animate-spin" : ""} />立即同步</Button>
-        </CardContent>
-      </Card>
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <div className="relative"><Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" /><Input aria-label="搜索模型路由" value={q} onChange={(event) => setQ(event.target.value)} placeholder="搜索模型、别名、渠道" className="h-8 w-60 pl-8 text-xs" /></div>
+        <span className="text-xs text-muted-foreground">{groups.length} 个模型组 · {routeCounts.total} 条路由{routeCounts.disabled ? ` · ${routeCounts.disabled} 条已停用` : ""} · {routeCounts.aliases} 个别名</span>
+        {groups.length > 0 && <Button variant="ghost" size="sm" className="ml-auto" onClick={() => { const next = !allExpanded; setExpandAll(next); setExpanded(new Set()) }}>{allExpanded ? <ChevronsDownUp /> : <ChevronsUpDown />}{allExpanded ? "全部收起" : "全部展开"}</Button>}
+      </div>
 
       {isLoading ? <div className="p-8 text-center text-sm text-muted-foreground">加载中…</div> : groups.length === 0 ? <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">没有符合条件的模型组</div> : (
-        <div className="space-y-4">{groups.map(([name, list]) => {
+        <div className="space-y-3">{groups.map(([name, list]) => {
           const route = list[0]
           const groupAliases = aliases.filter((item) => item.target_model === name)
           const eligible = route.eligible_provider_count
+          const open = isOpen(name)
           return <Card key={name} className="overflow-hidden"><CardContent className="p-0">
-            <div className="border-b px-4 py-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono text-sm font-semibold">{name}</span>
-                  <Badge variant="neutral">{list.length} 条路由</Badge>
-                  <Badge variant={eligible == null ? "neutral" : eligible > 1 ? "success" : eligible === 1 ? "warning" : "danger"}>{eligible == null ? "可用候选数未知" : `${eligible} 个候选 · ${Math.max(eligible - 1, 0)} 个备用`}</Badge>
-                  {groupAliases.length > 0 && <Badge variant="outline">{groupAliases.length} 个调用别名</Badge>}
-                  {route.routing_warning ? <span className="text-xs text-amber-700 dark:text-amber-400">{route.routing_warning}</span> : eligible === 1 ? <span className="text-xs text-amber-700 dark:text-amber-400">单候选：无备用渠道，无法故障转移</span> : eligible === 0 ? <span className="text-xs text-amber-700 dark:text-amber-400">当前没有可用候选渠道</span> : null}
-                  {route.input_price_micros || route.output_price_micros ? <Badge variant={route.pricing_source === "manual" ? "warning" : "success"}>输入 {price(route.input_price_micros)} · 输出 {price(route.output_price_micros)} · {pricingSource(route.pricing_source)}</Badge> : <Badge variant="neutral">未定价</Badge>}
-                </div>
-                <div className="flex flex-wrap gap-1"><Button variant="outline" size="sm" onClick={() => { setEditingRoute(null); setInitialModel(name); setNewGroup(false); setRouteOpen(true) }}><Plus />添加成员</Button><Button variant="outline" size="sm" onClick={() => setRenameModel(name)}><Pencil />重命名</Button><Button variant="ghost" size="sm" onClick={() => { setPricingModel(name); setPricingOpen(true) }}><Coins />定价</Button></div>
-              </div>
+            <div className={cn("flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3", open && "border-b")}>
+              <button type="button" onClick={() => toggleGroup(name)} aria-expanded={open} aria-label={(open ? "收起 " : "展开 ") + name} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                <ChevronRight className={cn("h-4 w-4 shrink-0 text-muted-foreground transition-transform", open && "rotate-90")} />
+                <span className="font-mono text-sm font-semibold">{name}</span>
+                <Badge variant={eligible == null ? "neutral" : eligible > 1 ? "success" : eligible === 1 ? "warning" : "danger"}>{eligible == null ? "可用候选数未知" : `${eligible} 个候选 · ${Math.max(eligible - 1, 0)} 个备用`}</Badge>
+                {groupAliases.length > 0 && <Badge variant="outline">{groupAliases.length} 个别名</Badge>}
+                {route.input_price_micros || route.output_price_micros ? <Badge variant="neutral" title={`定价来源：${pricingSource(route.pricing_source)}`}>输入 {price(route.input_price_micros)} · 输出 {price(route.output_price_micros)} / 1M</Badge> : <Badge variant="warning">未定价</Badge>}
+                {!open && <span className="hidden min-w-0 truncate text-xs text-muted-foreground xl:inline">{list.map((item) => item.provider_name || "—").join(" → ")}</span>}
+              </button>
+              <div className="flex shrink-0 items-center gap-1"><Button variant="ghost" size="sm" onClick={() => { setEditingRoute(null); setInitialModel(name); setNewGroup(false); setRouteOpen(true) }}><Plus />添加成员</Button><DropdownMenu><RowActionsTrigger label={name + " 模型组操作"} /><DropdownMenuContent><DropdownMenuItem onSelect={() => setRenameModel(name)}><Pencil />重命名调用名称</DropdownMenuItem><DropdownMenuItem onSelect={() => { setPricingModel(name); setPricingOpen(true) }}><Coins />设置定价</DropdownMenuItem></DropdownMenuContent></DropdownMenu></div>
+              {(route.routing_warning || eligible === 1 || eligible === 0) && <div className="basis-full pl-6 text-xs text-amber-700 dark:text-amber-400">{route.routing_warning || (eligible === 1 ? "单候选：无备用渠道，无法故障转移" : "当前没有可用候选渠道")}</div>}
             </div>
+            {open && <>
             <div className="divide-y">{list.map((item, index) => {
               const state = routeState(item)
-              return <div key={item.id} className="grid gap-3 px-4 py-3 even:bg-muted/30 hover:bg-muted/50 transition-colors duration-150 lg:grid-cols-[36px_minmax(0,1fr)_minmax(180px,auto)_auto] lg:items-center">
-                <div className="flex h-7 w-7 items-center justify-center rounded-full border bg-muted/40 text-xs font-semibold tabular-nums text-muted-foreground" title="当前策略下的配置顺序">{index + 1}</div>
+              return <div key={item.id} className={cn("grid gap-3 px-4 py-3 transition-colors hover:bg-muted/40 lg:grid-cols-[28px_minmax(0,1.3fr)_minmax(200px,1fr)_auto] lg:items-center", !item.enabled && "opacity-60")}>
+                <div className="flex h-6 w-6 items-center justify-center rounded-full border text-[11px] font-semibold tabular-nums text-muted-foreground" title="尝试顺序">{index + 1}</div>
                 <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2"><a href={`#providers?provider=${item.provider_id}&section=models`} className="text-sm font-medium hover:text-primary hover:underline">{item.provider_name || "—"}</a><Badge variant="outline">渠道优先级 {item.provider_priority}</Badge></div>
-                  <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground"><span>上游模型</span><InlineModelEditor value={item.upstream_model} disabled={updateRoute.isPending} onSave={async (upstream_model) => { await updateRoute.mutateAsync({ id: item.id, patch: { upstream_model } }) }} /></div>
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Badge variant="outline">{item.provider_type}</Badge><Badge variant="outline">{item.capabilities}</Badge><span className="text-xs text-muted-foreground">组内优先级</span><InlinePriorityEditor value={item.priority} disabled={updateRoute.isPending} onSave={async (priority) => { await updateRoute.mutateAsync({ id: item.id, patch: { priority } }) }} /></div>
+                  <div className="flex flex-wrap items-center gap-2"><a href={`#providers?provider=${item.provider_id}&section=models`} className="text-sm font-medium hover:text-primary hover:underline">{item.provider_name || "—"}</a><span className="text-[11px] text-muted-foreground">渠道优先级 {item.provider_priority}</span></div>
+                  <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground"><InlineModelEditor value={item.upstream_model} disabled={updateRoute.isPending} onSave={async (upstream_model) => { await updateRoute.mutateAsync({ id: item.id, patch: { upstream_model } }) }} /><span>·</span><span>{item.provider_type}</span><span>·</span><span>{item.capabilities}</span><span>·</span><span>组内优先级</span><InlinePriorityEditor value={item.priority} disabled={updateRoute.isPending} onSave={async (priority) => { await updateRoute.mutateAsync({ id: item.id, patch: { priority } }) }} /></div>
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2"><Badge variant={state.variant}>{state.label}</Badge><span className="text-xs text-muted-foreground">{state.detail}</span></div>
-                  <div className="mt-1 text-xs text-muted-foreground">首字节 {item.provider_first_byte_ms || "—"} ms · 总延迟 {item.provider_latency_ms || "—"} ms · 连续失败 {item.provider_failures}</div>
+                  <div className="mt-1 text-[11px] tabular-nums text-muted-foreground">首字节 {item.provider_first_byte_ms || "—"} ms · 总延迟 {item.provider_latency_ms || "—"} ms{item.provider_failures ? ` · 连续失败 ${item.provider_failures}` : ""}</div>
                 </div>
-                <div className="flex flex-wrap items-center justify-end gap-1.5">
-                  <select
-                    aria-label={`将 ${item.provider_name || item.upstream_model} 移入其他故障转移组`}
-                    value=""
-                    onChange={async (event) => {
-                      const target = event.target.value
-                      if (!target) return
-                      if (await confirm({ title: `加入故障转移组「${target}」？`, description: `「${item.provider_name} / ${item.upstream_model}」将并入该组，上游模型名保持不变。`, confirmLabel: "加入" })) updateRoute.mutate({ id: item.id, patch: { public_name: target } })
-                    }}
-                    className="h-8 max-w-40 rounded-md border border-input bg-transparent px-2 text-xs"
-                    title="加入其他故障转移组"
-                  >
-                    <option value="">移入其他组…</option>
-                    {modelNames.filter((model) => model !== name).map((model) => <option key={model} value={model}>{model}</option>)}
-                  </select>
-                  <Button variant="outline" size="sm" onClick={() => { setEditingRoute(item); setInitialModel(""); setNewGroup(false); setRouteOpen(true) }} aria-label={`编辑路由 ${name} / ${item.upstream_model}`}><Pencil />编辑</Button>
-                  <Button variant={item.enabled ? "outline" : "ghost"} size="sm" onClick={() => updateRoute.mutate({ id: item.id, patch: { enabled: !item.enabled } })}>{item.enabled ? "路由已启用" : "路由已停用"}</Button>
-                  <Button variant="ghost" size="icon" onClick={async () => { if (await confirmDelete(`路由「${name} / ${item.upstream_model}」`)) remove.mutate(item.id) }} aria-label="删除路由"><Trash2 className="text-destructive" /></Button>
+                <div className="flex items-center justify-end gap-1.5">
+                  <Switch checked={item.enabled} disabled={updateRoute.isPending} onCheckedChange={(enabled) => updateRoute.mutate({ id: item.id, patch: { enabled } })} aria-label={`${item.enabled ? "停用" : "启用"}路由 ${name} / ${item.upstream_model}`} title={item.enabled ? "路由已启用，点击停用" : "路由已停用，点击启用"} />
+                  <Button variant="ghost" size="sm" onClick={() => { setEditingRoute(item); setInitialModel(""); setNewGroup(false); setRouteOpen(true) }} aria-label={`编辑路由 ${name} / ${item.upstream_model}`}><Pencil />编辑</Button>
+                  <DropdownMenu><RowActionsTrigger label={`路由 ${name} / ${item.upstream_model} 更多操作`} /><DropdownMenuContent className="w-52">
+                    <DropdownMenuSub><DropdownMenuSubTrigger disabled={modelNames.length < 2}><ArrowRightLeft />移入其他模型组</DropdownMenuSubTrigger><DropdownMenuSubContent>
+                      <DropdownMenuLabel>上游模型名保持不变</DropdownMenuLabel>
+                      {modelNames.filter((model) => model !== name).map((model) => <DropdownMenuItem key={model} className="font-mono text-xs" onSelect={async () => { if (await confirm({ title: `加入故障转移组「${model}」？`, description: `「${item.provider_name} / ${item.upstream_model}」将并入该组，上游模型名保持不变。`, confirmLabel: "加入" })) updateRoute.mutate({ id: item.id, patch: { public_name: model } }) }}>{model}</DropdownMenuItem>)}
+                    </DropdownMenuSubContent></DropdownMenuSub>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem destructive onSelect={async () => { if (await confirmDelete(`路由「${name} / ${item.upstream_model}」`)) remove.mutate(item.id) }}><Trash2 />删除路由</DropdownMenuItem>
+                  </DropdownMenuContent></DropdownMenu>
                 </div>
               </div>
             })}</div>
             <ModelAliasManager model={name} aliases={aliases} upstreamModels={list.map((item) => item.upstream_model)} />
+            </>}
           </CardContent></Card>
         })}</div>
       )}

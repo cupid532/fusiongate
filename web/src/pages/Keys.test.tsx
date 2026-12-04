@@ -26,6 +26,23 @@ function mount(fetcher: (path: string, options?: RequestInit) => Promise<Respons
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks() })
 
 describe("API key expiry", () => {
+  it("clears stored expiry and budget when the operator removes both limits", async () => {
+    const fetcher = vi.fn(async (_path: string, options?: RequestInit) => options?.method === "PATCH" ? json({}) : json([{
+      id: 7, name: "limited", prefix: "fg-test", allow_all: true, allow_images: false, allow_audio: false,
+      budget_micros: 10_000_000, spent_micros: 0, rpm_limit: 120, expires_at: "2030-01-01T00:00:00Z",
+    }]))
+    mount(fetcher)
+    fireEvent.click(await screen.findByRole("button", { name: "编辑 limited" }))
+    const dialog = within(screen.getByRole("dialog", { name: "编辑密钥" }))
+    fireEvent.change(dialog.getByPlaceholderText("留空无限制"), { target: { value: "" } })
+    fireEvent.click(dialog.getByLabelText("永不过期"))
+    fireEvent.click(dialog.getByRole("button", { name: "保存" }))
+    await waitFor(() => {
+      const request = fetcher.mock.calls.find(([, init]) => init?.method === "PATCH")
+      expect(JSON.parse(String(request?.[1]?.body))).toMatchObject({ budget_usd: 0, expires_at: "", allow_images: false, allow_audio: false })
+    })
+  })
+
   it("refuses to create a key whose expiry contradicts the form", async () => {
     // "永不过期" off with no date used to submit a body without `expires_at`,
     // leaving the real lifetime to whatever the gateway defaults to.
@@ -117,7 +134,7 @@ describe("API key reveal dialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "创建密钥" }))
     fireEvent.change(screen.getByPlaceholderText("例如：Hermes local"), { target: { value: "new-client" } })
     fireEvent.click(screen.getByRole("button", { name: "创建" }))
-    const dialog = await screen.findByRole("dialog")
+    const dialog = await screen.findByRole("dialog", { name: "完整访问密钥" })
     expect(within(dialog).getByText(/密钥名称：new-client/)).toBeTruthy()
     expect(within(dialog).getByText("fg-created-test")).toBeTruthy()
     fireEvent.click(within(dialog).getByRole("button", { name: "完成" }))

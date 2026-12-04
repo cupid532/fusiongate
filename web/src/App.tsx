@@ -1,8 +1,11 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react"
 import { AnimatePresence, motion, MotionConfig } from "motion/react"
+import { useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "./providers/auth"
+import { useTheme } from "./providers/theme"
 import { Sidebar, isPage, type Page } from "./components/layout/Sidebar"
 import { Topbar } from "./components/layout/Topbar"
+import { CommandPalette } from "./components/layout/CommandPalette"
 import { Login } from "./pages/Login"
 
 const Dashboard = lazy(() => import("./pages/Dashboard").then((m) => ({ default: m.Dashboard })))
@@ -127,9 +130,14 @@ function NavProgress({ page }: { page: string }) {
 }
 
 export default function App() {
-  const { loading, authenticated } = useAuth()
+  const { loading, authenticated, logout } = useAuth()
+  const { theme, toggle } = useTheme()
+  const queryClient = useQueryClient()
   const [page, setPage] = useState<Page>(pageFromHash)
   const [sidebarOpen, setSidebarOpen] = useState(false)
+  const [paletteOpen, setPaletteOpen] = useState(false)
+  const [refreshing, setRefreshing] = useState(false)
+  const [lastRefresh, setLastRefresh] = useState(() => Date.now())
 
   useEffect(() => {
     const onHash = () => setPage(pageFromHash())
@@ -144,11 +152,25 @@ export default function App() {
     if (raw && !isPage(raw)) location.replace(`#${page}`)
   }, [page])
 
-  const navigate = useCallback((p: Page) => {
-    location.hash = p
+  const navigate = useCallback((p: Page, query?: string) => {
+    location.hash = query ? `${p}?${query}` : p
     setPage(p)
     setSidebarOpen(false)
   }, [])
+
+  const refreshAll = useCallback(async () => {
+    setRefreshing(true)
+    try {
+      // invalidateQueries resolves once the active refetches settle.
+      await queryClient.invalidateQueries()
+    } finally {
+      setRefreshing(false)
+      setLastRefresh(Date.now())
+    }
+  }, [queryClient])
+
+  const doLogout = useCallback(() => { void logout() }, [logout])
+  const doRefresh = useCallback(() => { void refreshAll() }, [refreshAll])
 
   // Escape closes the mobile drawer. It is a modal overlay, so this is the
   // behaviour anyone would expect; previously the only way out was to hit the
@@ -161,6 +183,19 @@ export default function App() {
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
   }, [sidebarOpen])
+
+  // ⌘K / Ctrl+K opens the command palette from anywhere in the console.
+  useEffect(() => {
+    if (!authenticated) return
+    const onKey = (event: KeyboardEvent) => {
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
+        event.preventDefault()
+        setPaletteOpen((open) => !open)
+      }
+    }
+    window.addEventListener("keydown", onKey)
+    return () => window.removeEventListener("keydown", onKey)
+  }, [authenticated])
 
   if (loading) {
     return (
@@ -176,23 +211,23 @@ export default function App() {
     <div className="console-shell min-h-screen">
       <a className="skip-to-content" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus() }}>跳到正文</a>
       <NavProgress page={page} />
-      <Sidebar page={page} onNavigate={navigate} open={sidebarOpen} onClose={() => setSidebarOpen(false)} />
-      <div className="md:ml-[248px]">
-        <Topbar page={page} onMenu={() => setSidebarOpen(true)} />
-        <main id="main-content" tabIndex={-1} className="console-content mx-auto max-w-[1680px] px-4 py-6 pb-16 sm:px-6 md:px-8 md:py-7">
+      <Sidebar page={page} onNavigate={navigate} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onSearch={() => setPaletteOpen(true)} />
+      <div className="md:ml-[232px]">
+        <Topbar page={page} onMenu={() => setSidebarOpen(true)} onSearch={() => setPaletteOpen(true)} onRefresh={doRefresh} onLogout={doLogout} refreshing={refreshing} lastRefresh={lastRefresh} />
+        <main id="main-content" tabIndex={-1} className="console-content mx-auto max-w-[1600px] px-4 py-6 pb-16 sm:px-6 md:px-8">
           <AnimatePresence mode="wait">
             <motion.div
               key={page}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0, transition: { duration: 0.35, ease: [0.16, 1, 0.3, 1] } }}
-              exit={{ opacity: 0, y: -6, transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0, transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] } }}
+              exit={{ opacity: 0, transition: { duration: 0.12 } }}
             >
               <Suspense fallback={<PageFallback />}>{pageContent(page)}</Suspense>
             </motion.div>
           </AnimatePresence>
-          <footer className="console-footer"><span>FusionGate / YOUR MODELS. YOUR RULES.</span><span>私有部署 · 统一连接</span></footer>
         </main>
       </div>
+      <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onNavigate={navigate} theme={theme} onToggleTheme={toggle} onRefresh={doRefresh} onLogout={doLogout} />
     </div>
     </MotionConfig>
   )

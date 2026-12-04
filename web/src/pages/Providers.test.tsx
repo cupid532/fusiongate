@@ -110,11 +110,17 @@ describe("channel management workflow", () => {
   })
 })
 
+async function openDeleteAction(name: string) {
+  const trigger = await screen.findByRole("button", { name: `${name} 更多操作` })
+  fireEvent.keyDown(trigger, { key: "ArrowDown" })
+  return screen.findByRole("menuitem", { name: `删除 ${name}` })
+}
+
 describe("direct channel deletion", () => {
   it("deletes only the named row and preserves other selected channels", async () => {
     const fetcher = showProviders()
     fireEvent.click(await screen.findByRole("checkbox", { name: "选择 First" }))
-    fireEvent.click(screen.getByRole("button", { name: "删除 Second" }))
+    fireEvent.click(await openDeleteAction("Second"))
     const dialog = screen.getByRole("dialog", { name: "删除渠道「Second」？" })
     expect(dialog.textContent).toContain("渠道、Key 和模型路由将被删除")
     expect(fetcher.mock.calls.some(([, init]) => init?.method === "POST")).toBe(false)
@@ -129,7 +135,7 @@ describe("direct channel deletion", () => {
 
   it("lets a channel be deleted without selecting it and cancels without writing", async () => {
     const fetcher = showProviders()
-    fireEvent.click(await screen.findByRole("button", { name: "删除 First" }))
+    fireEvent.click(await openDeleteAction("First"))
     expect(screen.queryByLabelText("渠道批量操作")).toBeNull()
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "取消" }))
     await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
@@ -156,14 +162,14 @@ describe("direct channel deletion", () => {
   it("locks row operations while deletion is pending and prevents duplicate submission", async () => {
     let finish!: (response: Response) => void
     const fetcher = showProviders({ write: () => new Promise<Response>((resolve) => { finish = resolve }) })
-    fireEvent.click(await screen.findByRole("button", { name: "删除 First" }))
+    fireEvent.click(await openDeleteAction("First"))
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认删除" }))
-    await waitFor(() => expect((screen.getByRole("button", { name: "删除 First" }) as HTMLButtonElement).disabled).toBe(true))
+    await waitFor(() => expect((screen.getByRole("button", { name: "First 更多操作" }) as HTMLButtonElement).disabled).toBe(true))
     expect((screen.getByRole("button", { name: "管理 First" }) as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(screen.getByRole("button", { name: "删除 First" }))
+    fireEvent.click(screen.getByRole("button", { name: "First 更多操作" }))
     expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
     await act(async () => finish(new Response(JSON.stringify({ affected: 1 }), { headers: { "content-type": "application/json" } })))
-    await waitFor(() => expect((screen.getByRole("button", { name: "删除 First" }) as HTMLButtonElement).disabled).toBe(false))
+    await waitFor(() => expect((screen.getByRole("button", { name: "First 更多操作" }) as HTMLButtonElement).disabled).toBe(false))
   })
 
   it("preserves the selection after a rejected delete and allows retry", async () => {
@@ -173,26 +179,27 @@ describe("direct channel deletion", () => {
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认删除" }))
     expect((await screen.findByRole("alert")).textContent).toContain("删除失败，请稍后重试")
     expect((screen.getByRole("checkbox", { name: "选择 First" }) as HTMLInputElement).checked).toBe(true)
-    expect((screen.getByRole("button", { name: "删除 First" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByRole("button", { name: "First 更多操作" }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it("requires a read after a disconnected deletion and never resubmits it during verification", async () => {
     const fetcher = showProviders({ write: async () => { throw new TypeError("Failed to fetch") } })
-    fireEvent.click(await screen.findByRole("button", { name: "删除 First" }))
+    fireEvent.click(await openDeleteAction("First"))
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认删除" }))
     expect((await screen.findByRole("alert")).textContent).toContain("操作结果待核对")
-    expect((screen.getByRole("button", { name: "删除 First" }) as HTMLButtonElement).disabled).toBe(true)
-    fireEvent.click(screen.getByRole("button", { name: "读取配置核对" }))
+    expect((await openDeleteAction("First")).getAttribute("aria-disabled")).toBe("true")
+    fireEvent.keyDown(screen.getByRole("menu"), { key: "Escape" })
+    fireEvent.click(await screen.findByRole("button", { name: "读取配置核对" }))
     expect((await screen.findByRole("status")).textContent).toContain("0 / 1 项与目标一致")
     expect(fetcher.mock.calls.filter(([, init]) => init?.method === "POST")).toHaveLength(1)
-    expect((screen.getByRole("button", { name: "删除 First" }) as HTMLButtonElement).disabled).toBe(false)
+    expect((screen.getByRole("button", { name: "First 更多操作" }) as HTMLButtonElement).disabled).toBe(false)
   })
 
   it("reconciles a completed deletion after losing its response without deleting again", async () => {
     const providers = [1, 2].map((id) => ({ id, name: `Channel ${id}`, base_url: "https://example.com/v1", notes: "", enabled: true, archived: false, priority: 1, sort_order: id, model_count: 1, health_check_enabled: true } as Provider))
     const fetcher = showProviders({ providers, write: async () => { providers.splice(0, 1); throw new TypeError("Failed to fetch") } })
     fireEvent.click(await screen.findByRole("checkbox", { name: "选择当前筛选全部渠道" }))
-    fireEvent.click(screen.getByRole("button", { name: "删除 Channel 1" }))
+    fireEvent.click(await openDeleteAction("Channel 1"))
     fireEvent.click(within(screen.getByRole("dialog")).getByRole("button", { name: "确认删除" }))
     await screen.findByRole("alert")
     fireEvent.click(screen.getByRole("button", { name: "读取配置核对" }))
@@ -206,7 +213,7 @@ describe("direct channel deletion", () => {
     showProviders({ providers: Array.from({ length: 201 }, (_, index) => ({ id: index + 1, name: `Channel ${index + 1}`, base_url: "https://example.com/v1", notes: "", enabled: true, archived: false, priority: 1, sort_order: index, model_count: 1, health_check_enabled: true } as Provider)) })
     fireEvent.click(await screen.findByLabelText("选择当前筛选全部渠道"))
     expect((screen.getByLabelText("删除选中的 201 个渠道") as HTMLButtonElement).disabled).toBe(true)
-    expect((screen.getByLabelText("删除 Channel 1") as HTMLButtonElement).disabled).toBe(false)
+    expect((await openDeleteAction("Channel 1")).getAttribute("aria-disabled")).not.toBe("true")
   }, 30_000)
 
   it("offers an immediate way to reset filters when the search has no results", async () => {
@@ -223,7 +230,7 @@ describe("direct channel deletion", () => {
     showProviders({ providers: [{ id: 1, name: "Archived", base_url: "https://example.com/v1", notes: "", enabled: false, archived: true, priority: 1, sort_order: 1, model_count: 1 } as Provider] })
     fireEvent.click(await screen.findByRole("button", { name: "重置筛选" }))
     expect(screen.getByRole("button", { name: "归档 1" }).getAttribute("aria-pressed")).toBe("true")
-    expect(screen.getByRole("button", { name: "删除 Archived" })).toBeTruthy()
+    expect(await openDeleteAction("Archived")).toBeTruthy()
   })
 
   it("shows switch failures inline instead of leaving the operation without feedback", async () => {

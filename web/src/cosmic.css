@@ -13,7 +13,7 @@
 
 .console-shell { background: radial-gradient(ellipse at 75% 0%, #338aff09, transparent 48%), var(--background); }
 .console-content { min-width: 0; }
-.console-content h1.text-2xl { font-size: clamp(25px, 2.4vw, 36px); font-weight: 650; letter-spacing: -.045em; }
+.console-content h1.text-2xl { font-size: 24px; font-weight: 600; letter-spacing: -.02em; }
 .console-sidebar { background: linear-gradient(180deg, color-mix(in srgb, var(--sidebar) 96%, #338aff), var(--sidebar)); }
 .console-topbar { border-bottom-color: color-mix(in srgb, var(--border) 65%, transparent); }
 .brand-mark { display: grid; place-items: center; flex-shrink: 0; border: 1px solid #b9f0ff66; border-radius: 12px; color: #0b314b; background: linear-gradient(145deg, #e0fbff, #75bbdb 55%, #a4f6ff); box-shadow: inset 0 1px 1px #fff8, 0 0 24px #338aff16; }

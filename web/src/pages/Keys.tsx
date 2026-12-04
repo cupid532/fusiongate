@@ -2,11 +2,11 @@ import { useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { motion } from "motion/react"
 import { useAutoAnimate } from "@formkit/auto-animate/react"
-import { Plus, Trash2, Eye, Loader2, KeyRound, Settings2, Lock, Search, CheckCircle2, AlertTriangle } from "lucide-react"
+import { Plus, Trash2, Eye, Loader2, Settings2, Lock, Search } from "lucide-react"
 import { api } from "@/lib/api"
 import type { APIKey } from "@/lib/types"
 import { cn, formatCost } from "@/lib/utils"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { CopyButton } from "@/components/ui/copy-button"
 import { Input } from "@/components/ui/input"
@@ -14,7 +14,7 @@ import { Label } from "@/components/ui/label"
 import { Badge } from "@/components/ui/badge"
 import { SegmentedTabs } from "@/components/ui/segmented-tabs"
 import { QueryError } from "@/components/ui/query-error"
-import { StatCard } from "@/components/ui/stat-card"
+import { useCreateIntent } from "@/lib/navigation"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog"
 import { useConfirm, useConfirmDelete } from "@/components/ui/confirm"
 import { notifyError, notifySuccess } from "@/lib/notify"
@@ -79,7 +79,7 @@ export function Keys() {
   const confirmDelete = useConfirmDelete()
   const [animateParent] = useAutoAnimate({ duration: 200 })
   const [creating, setCreating] = useState(false)
-  const [form, setForm] = useState<KeyForm>(emptyForm)
+  useCreateIntent(() => openCreate())
   const [revealed, setRevealed] = useState<{ name: string; key: string } | null>(null)
   const revealTrigger = useRef<HTMLButtonElement | null>(null)
   const [filter, setFilter] = useState<Filter>("all")
@@ -130,7 +130,7 @@ export function Keys() {
     onSuccess: (res, variables) => {
       qc.invalidateQueries({ queryKey: ["keys"] })
       setRevealed({ name: variables.name, key: res.key })
-      setForm(emptyForm)
+      setEditForm(emptyForm)
       setCreating(false)
     },
   })
@@ -171,17 +171,27 @@ export function Keys() {
     create.reset()
   }
 
-  const set = <K extends keyof KeyForm>(k: K, v: KeyForm[K]) => setForm((f) => ({ ...f, [k]: v }))
+  function openCreate() {
+    setEditing(null)
+    setEditForm(emptyForm)
+    create.reset()
+    setCreating(true)
+  }
+  function closeEditor() {
+    if (create.isPending || update.isPending) return
+    setCreating(false)
+    setEditing(null)
+  }
   const setEdit = <K extends keyof KeyForm>(k: K, v: KeyForm[K]) => setEditForm((f) => ({ ...f, [k]: v }))
 
   // "永不过期" off with no date picked used to submit nothing at all: the create
   // body omitted `expires_at` and the edit patch skipped it, so the operator got
   // whichever default the gateway applied — plausibly a key that never expires
   // while the form said otherwise. Both paths now require an explicit answer.
-  const createExpiryMissing = !form.never_expires && !form.expires_at
   const editExpiryMissing = !editForm.never_expires && !editForm.expires_at
 
   function openEdit(k: APIKey) {
+    update.reset()
     setEditing(k)
     setEditForm({
       name: k.name,
@@ -208,9 +218,11 @@ export function Keys() {
       allow_audio: editForm.allow_audio,
       rpm_limit: editForm.rpm_limit,
     }
-    if (editForm.budget_usd.trim()) patch.budget_usd = Number(editForm.budget_usd)
+    // PATCH uses zero for no budget and an empty string to clear expiry;
+    // omission and JSON null both leave the stored fields unchanged.
+    patch.budget_usd = Number(editForm.budget_usd.trim() || "0")
     if (editForm.never_expires) {
-      patch.expires_at = null
+      patch.expires_at = ""
     } else if (editForm.expires_at) {
       patch.expires_at = localToISO(editForm.expires_at)
     }
@@ -222,88 +234,12 @@ export function Keys() {
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">访问密钥</h1>
-          <p className="mt-1 text-xs text-muted-foreground">这是客户端访问 FusionGate 的下游密钥；上游 API Key 请在上游渠道的 Key 管理中配置。</p>
-          <p className="mt-1 text-sm text-muted-foreground">签发下游 API Key，按权限访问渠道和模型。</p>
+          <p className="mt-1 text-sm text-muted-foreground">为客户端签发访问密钥。上游服务商的 Key 在「上游渠道」中配置。</p>
         </div>
-        <Button onClick={(event) => { revealTrigger.current = event.currentTarget; setCreating((v) => !v) }}>
+        <Button onClick={(event) => { revealTrigger.current = event.currentTarget; openCreate() }}>
           <Plus className="h-4 w-4" />
           创建密钥
         </Button>
-      </div>
-
-      {creating && (
-        <Card className="mb-4">
-          <CardHeader>
-            <CardTitle className="text-base">新建密钥</CardTitle>
-            <CardDescription>密钥创建后只完整显示一次。</CardDescription>
-          </CardHeader>
-          <CardContent className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label>名称</Label>
-              <Input value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="例如：Hermes local" />
-            </div>
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label>允许的模型（逗号分隔，留空配合下方「全部模型」）</Label>
-              <Input value={form.allow_models} onChange={(e) => set("allow_models", e.target.value)} placeholder="gpt-4,claude-3-5" />
-            </div>
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label>拒绝的模型（逗号分隔）</Label>
-              <Input value={form.deny_models} onChange={(e) => set("deny_models", e.target.value)} placeholder="gpt-4-mini" />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>RPM 限制</Label>
-              <Input type="number" value={form.rpm_limit} onChange={(e) => set("rpm_limit", Number(e.target.value))} />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label>预算（USD，留空无限制）</Label>
-              <Input value={form.budget_usd} onChange={(e) => set("budget_usd", e.target.value)} placeholder="0.00" type="number" step="0.01" />
-            </div>
-            <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label>过期时间</Label>
-              <div className="flex items-center gap-3">
-                <Input
-                  type="datetime-local"
-                  value={form.expires_at}
-                  onChange={(e) => { set("expires_at", e.target.value); if (e.target.value) set("never_expires", false) }}
-                  disabled={form.never_expires}
-                  className={cn("flex-1", form.never_expires && "opacity-50")}
-                />
-                <label className="flex shrink-0 items-center gap-1.5 text-sm">
-                  <input type="checkbox" checked={form.never_expires} onChange={(e) => { set("never_expires", e.target.checked); if (e.target.checked) set("expires_at", "") }} />
-                  永不过期
-                </label>
-              </div>
-              {createExpiryMissing && (
-                <p className="text-xs text-destructive">请选择过期时间，或勾选“永不过期”。</p>
-              )}
-            </div>
-            <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" checked={form.allow_all} onChange={(e) => set("allow_all", e.target.checked)} />
-              允许全部模型
-            </label>
-            <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" checked={form.allow_images} onChange={(e) => set("allow_images", e.target.checked)} />
-              允许图片生成
-            </label>
-            <label className="flex items-center gap-2 text-sm sm:col-span-2">
-              <input type="checkbox" checked={form.allow_audio} onChange={(e) => set("allow_audio", e.target.checked)} />
-              允许音频（TTS / 转录）
-            </label>
-            <div className="flex justify-end gap-2 sm:col-span-2">
-              <Button variant="ghost" onClick={() => setCreating(false)}>取消</Button>
-              <Button onClick={() => { if (!createExpiryMissing) create.mutate(form) }} disabled={!form.name.trim() || create.isPending || createExpiryMissing}>
-                {create.isPending ? "创建中…" : "创建"}
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <StatCard label="总密钥" value={counts.all} icon={<KeyRound className="h-4 w-4" />} tone="text-foreground" sub="已签发密钥" />
-        <StatCard label="活跃" value={counts.active} icon={<CheckCircle2 className="h-4 w-4" />} tone="text-emerald-600" sub="正常使用" />
-        <StatCard label="已吊销" value={counts.revoked} icon={<Lock className="h-4 w-4" />} tone="text-destructive" sub="访问已终止" />
-        <StatCard label="超额" value={counts.over_budget} icon={<AlertTriangle className="h-4 w-4" />} tone="text-amber-500" sub="超出预算" />
       </div>
 
       <Card>
@@ -444,15 +380,16 @@ export function Keys() {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!editing} onOpenChange={(o) => { if (!o) setEditing(null) }}>
+      <Dialog open={creating || !!editing} onOpenChange={(open) => { if (!open) closeEditor() }}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>编辑密钥</DialogTitle>
+            <DialogTitle>{creating ? "新建密钥" : "编辑密钥"}</DialogTitle>
+            <DialogDescription>设置客户端可以调用的模型、请求限额和有效期。</DialogDescription>
           </DialogHeader>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div className="flex flex-col gap-1.5 sm:col-span-2">
-              <Label>名称</Label>
-              <Input value={editForm.name} onChange={(e) => setEdit("name", e.target.value)} />
+              <Label htmlFor="access-key-name">名称</Label>
+              <Input id="access-key-name" placeholder="例如：Hermes local" value={editForm.name} onChange={(e) => setEdit("name", e.target.value)} />
             </div>
             <div className="flex flex-col gap-1.5 sm:col-span-2">
               <Label>允许的模型</Label>
@@ -502,10 +439,11 @@ export function Keys() {
               允许音频
             </label>
           </div>
+          {(creating ? create.error : update.error) && <p role="alert" className="text-sm text-destructive">保存失败：{(creating ? create.error : update.error)?.message}</p>}
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setEditing(null)}>取消</Button>
-            <Button onClick={submitEdit} disabled={!editForm.name.trim() || update.isPending || editExpiryMissing}>
-              {update.isPending ? "保存中…" : "保存"}
+            <Button variant="ghost" onClick={closeEditor} disabled={create.isPending || update.isPending}>取消</Button>
+            <Button onClick={() => creating ? create.mutate(editForm) : submitEdit()} disabled={!editForm.name.trim() || create.isPending || update.isPending || editExpiryMissing}>
+              {create.isPending || update.isPending ? "保存中…" : creating ? "创建" : "保存"}
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -40,6 +40,8 @@ describe("Routes passthrough routing status", () => {
     expect(await screen.findByText("0 个候选 · 0 个备用")).toBeTruthy()
     expect(screen.getByText("1 个候选 · 0 个备用")).toBeTruthy()
     expect(screen.getByText("2 个候选 · 1 个备用")).toBeTruthy()
+    expect(screen.queryByText("legacy-model")).toBeNull()
+    fireEvent.click(screen.getByRole("button", { name: "展开 model-2" }))
     expect(screen.getByText("legacy-model")).toBeTruthy()
     expect(screen.getByText("可用候选数未知")).toBeTruthy()
     expect(screen.getByText("单候选：无备用渠道，无法故障转移")).toBeTruthy()

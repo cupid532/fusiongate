@@ -1,95 +1,80 @@
-import { useCallback, useEffect, useMemo, useState } from "react"
+import { useMemo } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { animate, motion, useMotionValue } from "motion/react"
-import { Server, Boxes, KeyRound, Activity, AlertTriangle, Coins, ShieldCheck, HardHat, ChevronDown, ArrowUpRight } from "lucide-react"
+import { motion } from "motion/react"
+import { Server, Boxes, KeyRound, Activity, AlertTriangle, Coins, CheckCircle2, ChevronRight, Plus, CircleDashed } from "lucide-react"
 import { api } from "@/lib/api"
+import { providerStatus } from "@/lib/provider-management"
 import { formatCost, formatTokens, cn } from "@/lib/utils"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
-import { GatewayArt } from "@/components/GatewayArt"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
 import { CopyButton } from "@/components/ui/copy-button"
-import { EmptyState } from "@/components/ui/empty-state"
 import { QueryError } from "@/components/ui/query-error"
 import type { DashboardData, Provider, TokenUsageResponse } from "@/lib/types"
-
-function CountUp({ value, format }: { value: number; format?: (n: number) => string }) {
-  const mv = useMotionValue(0)
-  const [display, setDisplay] = useState("0")
-
-  useEffect(() => {
-    const controls = animate(mv, value, { duration: 0.9, ease: [0.16, 1, 0.3, 1] })
-    const unsub = mv.on("change", (v) => {
-      setDisplay(format ? format(v) : String(Math.round(v)))
-    })
-    return () => {
-      controls.stop()
-      unsub()
-    }
-  }, [value, mv, format])
-
-  return <span>{display}</span>
-}
 
 const statItems: {
   key: keyof DashboardData
   label: string
   icon: typeof Server
-  tone: string
   format?: (n: number) => string
   target: string
+  tone?: (value: number) => string
 }[] = [
-  { key: "providers", label: "启用渠道", icon: Server, tone: "text-primary bg-primary/10", target: "providers" },
-  { key: "models", label: "公开模型", icon: Boxes, tone: "text-blue-500 bg-blue-500/10", target: "routes" },
-  { key: "keys", label: "活跃密钥", icon: KeyRound, tone: "text-violet-500 bg-violet-500/10", target: "keys" },
-  { key: "today_requests", label: "今日请求", icon: Activity, tone: "text-cyan-500 bg-cyan-500/10", target: "requests" },
-  { key: "failures_24h", label: "24h 失败", icon: AlertTriangle, tone: "text-destructive bg-destructive/10", target: "requests" },
-  { key: "cost_micros", label: "近一年费用", icon: Coins, tone: "text-amber-500 bg-amber-500/10", format: formatCost, target: "usage" },
+  { key: "today_requests", label: "今日请求", icon: Activity, target: "requests", format: (n) => n.toLocaleString() },
+  { key: "failures_24h", label: "24h 失败", icon: AlertTriangle, target: "requests?status=failed&range=24h", tone: (n) => (n > 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400") },
+  { key: "providers", label: "启用渠道", icon: Server, target: "providers" },
+  { key: "models", label: "公开模型", icon: Boxes, target: "routes" },
+  { key: "keys", label: "活跃密钥", icon: KeyRound, target: "keys" },
+  { key: "cost_micros", label: "近一年估算费用", icon: Coins, format: formatCost, target: "usage" },
 ]
 
-function MiniTrend({ series }: { series: { date: string; requests: number }[] }) {
-  if (!series.length) return null
+function go(target: string) {
+  location.hash = target
+}
+
+function TrendChart({ series }: { series: { date: string; requests: number }[] }) {
   const max = Math.max(...series.map((d) => d.requests), 1)
+  const total = series.reduce((sum, d) => sum + d.requests, 0)
   return (
-    <div className="flex items-end gap-[3px]" style={{ height: 40 }}>
-      {series.map((d, i) => (
-        <motion.div
-          key={d.date}
-          className="flex-1 rounded-sm bg-primary/70"
-          title={`${d.date}: ${d.requests} 请求`}
-          initial={{ height: 0 }}
-          animate={{ height: `${Math.max((d.requests / max) * 100, 4)}%` }}
-          transition={{ duration: 0.5, delay: i * 0.03, ease: [0.16, 1, 0.3, 1] }}
-        />
-      ))}
+    <div>
+      <div className="mb-3 flex items-baseline gap-2">
+        <span className="text-2xl font-semibold tabular-nums">{total.toLocaleString()}</span>
+        <span className="text-xs text-muted-foreground">次请求 · 近 {series.length} 天</span>
+      </div>
+      <div className="flex h-28 items-end gap-1.5" role="img" aria-label={`近 ${series.length} 天请求趋势`}>
+        {series.map((d, i) => (
+          <div key={d.date} className="group flex h-full flex-1 flex-col items-center justify-end gap-1">
+            <span className="text-[10px] tabular-nums text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">{d.requests}</span>
+            <motion.div
+              className="w-full rounded-t-[3px] bg-primary/70 group-hover:bg-primary"
+              initial={{ height: 0 }}
+              animate={{ height: `${Math.max((d.requests / max) * 100, d.requests ? 4 : 1.5)}%` }}
+              transition={{ duration: 0.45, delay: i * 0.025, ease: [0.16, 1, 0.3, 1] }}
+              title={`${d.date}: ${d.requests} 次请求`}
+            />
+          </div>
+        ))}
+      </div>
+      <div className="mt-1.5 flex justify-between text-[10px] tabular-nums text-muted-foreground">
+        <span>{series[0]?.date.slice(5)}</span>
+        <span>{series[series.length - 1]?.date.slice(5)}</span>
+      </div>
     </div>
   )
 }
 
-function TokenBar({ data }: { data: DashboardData }) {
-  const total = data.total_tokens || 1
-  const segments = [
-    { label: "输入", value: data.input_tokens, color: "bg-blue-500" },
-    { label: "输出", value: data.output_tokens, color: "bg-emerald-500" },
-    { label: "缓存", value: data.cached_tokens, color: "bg-amber-500" },
-    { label: "推理", value: data.reasoning_tokens, color: "bg-violet-500" },
-  ].filter((s) => s.value > 0)
-  if (!segments.length) return null
-  return (
-    <div className="mt-3 space-y-1.5">
-      <div className="flex h-2 overflow-hidden rounded-full">
-        {segments.map((s) => (
-          <div key={s.label} className={cn("h-full transition-all", s.color)} style={{ width: `${(s.value / total) * 100}%` }} title={`${s.label}: ${formatTokens(s.value)}`} />
-        ))}
-      </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-[10px] text-muted-foreground">
-        {segments.map((s) => (
-          <span key={s.label} className="flex items-center gap-1">
-            <span className={cn("inline-block h-1.5 w-1.5 rounded-full", s.color)} />
-            {s.label} {formatTokens(s.value)} ({Math.round((s.value / total) * 100)}%)
-          </span>
-        ))}
-      </div>
-    </div>
-  )
+type Attention = { id: number; name: string; label: string; detail: string; variant: "danger" | "warning" }
+
+function attentionFor(providers: Provider[]): Attention[] {
+  const items: Attention[] = []
+  for (const provider of providers) {
+    if (!provider.enabled || provider.archived) continue
+    const state = providerStatus(provider)
+    if (state.variant !== "danger" && state.variant !== "warning") continue
+    const detail = provider.health_check_error || provider.last_error || (state.label === "待配置模型" ? "还没有可调度的模型，请在渠道中勾选模型" : provider.consecutive_failures ? `连续失败 ${provider.consecutive_failures} 次` : "")
+    items.push({ id: provider.id, name: provider.name, label: state.label, detail, variant: state.variant })
+  }
+  return items.sort((a, b) => (a.variant === b.variant ? a.name.localeCompare(b.name) : a.variant === "danger" ? -1 : 1))
 }
 
 export function Dashboard() {
@@ -99,10 +84,11 @@ export function Dashboard() {
     staleTime: 30_000,
     refetchInterval: 30_000,
   })
-  const { data: providers = [] } = useQuery({
+  const { data: providers = [], isPending: providersPending, isError: providersFailed, error: providersError, refetch: retryProviders } = useQuery({
     queryKey: ["providers"],
     queryFn: () => api<Provider[]>("/api/admin/providers"),
     staleTime: 30_000,
+    refetchInterval: 60_000,
   })
   const { data: trend } = useQuery({
     queryKey: ["dashboard-trend"],
@@ -110,143 +96,153 @@ export function Dashboard() {
     staleTime: 60_000,
   })
 
-  const navigate = useCallback((page: string) => { location.hash = page }, [])
-  const [guideOpen, setGuideOpen] = useState(true)
-
   const health = useMemo(() => {
-    const enabled = providers.filter((p) => p.enabled && !p.archived)
-    const totals = { total: enabled.length, healthy: 0, unhealthy: 0, unknown: 0 }
-    for (const p of enabled) {
-      if (p.health_check_status === "healthy") totals.healthy++
-      else if (p.health_check_status === "unhealthy") totals.unhealthy++
-      else totals.unknown++
+    const active = providers.filter((p) => p.enabled && !p.archived)
+    const counts = { total: active.length, healthy: 0, warning: 0, danger: 0, unknown: 0 }
+    for (const p of active) {
+      const variant = providerStatus(p).variant
+      if (variant === "success") counts.healthy++
+      else if (variant === "warning") counts.warning++
+      else if (variant === "danger") counts.danger++
+      else counts.unknown++
     }
-    const healthyPct = totals.total ? Math.round((totals.healthy / totals.total) * 100) : 0
-    return { ...totals, healthyPct }
+    return counts
   }, [providers])
+  const attention = useMemo(() => attentionFor(providers), [providers])
 
-  const setupDone = data && data.providers > 0 && data.models > 0 && data.keys > 0
   const baseUrl = `${location.origin}/v1`
+  const curl = `curl ${baseUrl}/chat/completions \\\n  -H "Authorization: Bearer $FUSIONGATE_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"<模型名>","messages":[{"role":"user","content":"hi"}]}'`
 
-  if (isError) return <QueryError title="无法加载仪表盘数据" error={error} onRetry={() => void refetch()} />
+  if (isError) return <QueryError title="无法加载概览数据" error={error} onRetry={() => void refetch()} />
 
   if (isLoading || !data) {
     return (
       <div>
         <div className="mb-6"><div className="h-7 w-40 animate-pulse rounded-md bg-muted/60" /><div className="mt-2 h-4 w-64 animate-pulse rounded-md bg-muted/40" /></div>
         <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, i) => (
-            <Card key={i} className="overflow-hidden"><CardContent className="p-4">
-              <div className="flex items-center justify-between"><div className="h-3 w-14 animate-pulse rounded bg-muted/60" /><div className="h-8 w-8 animate-pulse rounded-lg bg-muted/40" /></div>
-              <div className="mt-3 h-7 w-16 animate-pulse rounded bg-muted/60" />
-            </CardContent></Card>
-          ))}
+          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-[92px] animate-pulse rounded-xl border bg-card" />)}
         </div>
       </div>
     )
   }
 
-  return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.35 }}>
-      <section className="dashboard-hero">
-        <div className="dashboard-hero-copy">
-          <div className="eyebrow">WORKSPACE / 01 — OVERVIEW</div>
-          <h1>网关概览<span className="text-primary">。</span></h1>
-          <div className="dashboard-display" aria-hidden="true">ALL SYSTEMS.<br /><span className="type-outline">ONE GATE.</span></div>
-          <p>统一连接模型、路由与密钥。<br className="sm:hidden" />让每一次调用，都有迹可循。</p>
-          <div className="dashboard-hero-actions">
-            <a href="#providers" className="hero-link">管理上游渠道 <ArrowUpRight size={16} /></a>
-            <a href="#requests" className="hero-link-secondary">查看请求账本 <ArrowUpRight size={14} /></a>
-          </div>
-        </div>
-        <GatewayArt className="dashboard-sculpture" />
-        <div className="dashboard-hero-caption"><span>UNIFIED MODEL GATEWAY</span><span>PRIVATE BY DEFAULT ↗</span></div>
-      </section>
-      <div className="section-heading"><span className="eyebrow">01 / 实时脉搏</span><span>每 30 秒自动更新</span></div>
+  const steps = [
+    { done: data.providers > 0, title: "连接上游渠道", desc: "添加 OpenAI、Anthropic、Gemini 或兼容渠道，并勾选要接入的模型", target: "providers?new=1" },
+    { done: data.models > 0, title: "确认模型路由", desc: "同名模型自动组成故障转移组，可在路由页调整顺序与别名", target: "routes" },
+    { done: data.keys > 0, title: "签发访问密钥", desc: "给客户端一把下游 Key，按需限制模型、预算与 RPM", target: "keys?new=1" },
+  ]
+  const setupDone = steps.every((step) => step.done)
 
-      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {statItems.map((item, i) => {
-          const value = data[item.key] as number
-          return (
-            <motion.div
-              key={item.key}
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.4, delay: i * 0.05 }}
-            >
-              <Card
-                className="metric-card cursor-pointer overflow-hidden transition-colors hover:border-primary/30"
-                role="link"
-                tabIndex={0}
-                aria-label={`查看${item.label}`}
-                onKeyDown={(event) => { if (event.key === "Enter") navigate(item.target) }}
-                onClick={() => navigate(item.target)}
-              >
-                <CardContent className="p-4">
-                  <div className="flex items-center justify-between text-xs text-muted-foreground">
-                    <span>{item.label}</span>
-                    <span className={cn("grid h-8 w-8 place-items-center rounded-lg", item.tone)}>
-                      <item.icon className="h-4 w-4" />
-                    </span>
-                  </div>
-                  <div className="mt-4 text-[32px] font-semibold tracking-tight tabular-nums">
-                    {item.format ? (
-                      <CountUp value={value} format={item.format} />
-                    ) : (
-                      <CountUp value={value} />
-                    )}
-                  </div>
-                </CardContent>
-              </Card>
-            </motion.div>
-          )
-        })}
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">概览</h1>
+          <p className="mt-1 text-sm text-muted-foreground">网关运行状态与需要处理的问题，每 30 秒自动更新。</p>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => go("requests")}>请求账本</Button>
+          <Button onClick={() => go("providers?new=1")}><Plus />添加渠道</Button>
+        </div>
       </div>
 
-      {trend?.series && trend.series.length > 1 && (
-        <Card className="mb-5">
-          <CardContent className="p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="text-xs font-medium text-muted-foreground">近 7 日请求趋势</span>
-              <span className="text-xs tabular-nums text-muted-foreground">{trend.series.length} 天</span>
-            </div>
-            <MiniTrend series={trend.series} />
+      {!setupDone && (
+        <Card className="border-primary/30">
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">完成初始配置</CardTitle>
+            <CardDescription>还差 {steps.filter((s) => !s.done).length} 步即可让客户端通过 FusionGate 调用模型。</CardDescription>
+          </CardHeader>
+          <CardContent className="grid gap-2 md:grid-cols-3">
+            {steps.map((step, index) => (
+              <a key={step.title} href={`#${step.target}`} className={cn("group flex items-start gap-3 rounded-lg border p-3 transition-colors hover:border-primary/40 hover:bg-muted/40", step.done && "opacity-70")}>
+                {step.done ? <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-emerald-500" /> : <span className="grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] font-semibold text-muted-foreground">{index + 1}</span>}
+                <span className="min-w-0 flex-1">
+                  <span className={cn("block text-sm font-medium", step.done && "line-through decoration-muted-foreground/50")}>{step.title}</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">{step.desc}</span>
+                </span>
+                <ChevronRight className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+              </a>
+            ))}
           </CardContent>
         </Card>
       )}
 
-      <div className="section-heading"><span className="eyebrow">02 / 运行洞察</span><span>健康检测与请求状态</span></div>
-      <div className="mb-4 grid grid-cols-1 gap-4 lg:grid-cols-[0.65fr_1.35fr]">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        {statItems.map((item) => {
+          const value = data[item.key] as number
+          return (
+            <button
+              key={item.key}
+              type="button"
+              onClick={() => go(item.target)}
+              aria-label={`查看${item.label}`}
+              className="metric-card group rounded-xl border border-border/70 bg-card p-4 text-left transition-colors hover:border-primary/40"
+            >
+              <span className="flex items-center justify-between text-xs text-muted-foreground">
+                {item.label}
+                <item.icon className="h-4 w-4 opacity-60 transition-opacity group-hover:opacity-100" />
+              </span>
+              <span className={cn("mt-2 block text-2xl font-semibold tracking-tight tabular-nums", item.tone?.(value))}>
+                {item.format ? item.format(value) : value.toLocaleString()}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
         <Card>
-          <CardHeader>
-            <div className="flex items-center gap-2">
-              <ShieldCheck className="h-4 w-4 text-primary" />
-              <CardTitle className="text-base">渠道健康度</CardTitle>
+          <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
+            <div>
+              <CardTitle className="text-base">需要关注</CardTitle>
+              <CardDescription className="mt-1">启用中但检活失败、熔断、不稳定或未配置模型的渠道。</CardDescription>
             </div>
-            <CardDescription>基于启用渠道的最近健康检测。</CardDescription>
+            {attention.length > 0 && <Badge variant={attention.some((a) => a.variant === "danger") ? "danger" : "warning"}>{attention.length} 项</Badge>}
           </CardHeader>
           <CardContent>
-            {health.total === 0 ? (
-              <EmptyState
-                title="暂无启用渠道"
-                description="启用上游 Provider 后即可查看健康概览。"
-                action={<button onClick={() => navigate("providers")} className="rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground hover:bg-primary/90 transition-colors">添加渠道</button>}
-              />
+            {providersFailed ? <QueryError title="渠道状态暂不可用" error={providersError} onRetry={() => void retryProviders()} /> : providersPending ? <p role="status" className="text-sm text-muted-foreground">正在读取渠道状态…</p> : health.total === 0 ? (
+              <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-8 text-center">
+                <CircleDashed className="h-6 w-6 text-muted-foreground" />
+                <div className="text-sm text-muted-foreground">还没有启用的渠道</div>
+                <Button size="sm" onClick={() => go("providers?new=1")}><Plus />添加渠道</Button>
+              </div>
+            ) : attention.length === 0 ? (
+              <div className="flex items-center gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-4">
+                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
+                <div>
+                  <div className="text-sm font-medium">{health.unknown ? `已知异常 0 项，${health.unknown} 个渠道状态待确认` : `${health.healthy} 个渠道状态正常`}</div>
+                  <div className="text-xs text-muted-foreground">{health.unknown ? `${health.unknown} 个渠道尚未检活。` : "最近检活与真实请求均未发现异常。"}</div>
+                </div>
+              </div>
             ) : (
-              <div className="space-y-4">
-                <div className="flex items-end gap-3">
-                  <div className="text-4xl font-bold tabular-nums">{health.healthyPct}%</div>
-                  <div className="pb-1 text-xs text-muted-foreground">健康率</div>
+              <ul className="divide-y rounded-lg border">
+                {attention.slice(0, 6).map((item) => (
+                  <li key={item.id}>
+                    <a href={`#providers?provider=${item.id}`} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40">
+                      <span className={cn("h-2 w-2 shrink-0 rounded-full", item.variant === "danger" ? "bg-destructive" : "bg-amber-500")} />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex items-center gap-2 text-sm font-medium">{item.name}<Badge variant={item.variant}>{item.label}</Badge></span>
+                        {item.detail && <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={item.detail}>{item.detail}</span>}
+                      </span>
+                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
+                    </a>
+                  </li>
+                ))}
+                {attention.length > 6 && <li><a href="#providers" className="block px-3 py-2 text-center text-xs text-muted-foreground hover:text-foreground">还有 {attention.length - 6} 项，前往上游渠道查看</a></li>}
+              </ul>
+            )}
+            {health.total > 0 && (
+              <div className="mt-4">
+                <div className="flex h-1.5 overflow-hidden rounded-full bg-muted">
+                  <div className="bg-emerald-500" style={{ width: `${(health.healthy / health.total) * 100}%` }} />
+                  <div className="bg-amber-500" style={{ width: `${(health.warning / health.total) * 100}%` }} />
+                  <div className="bg-destructive" style={{ width: `${(health.danger / health.total) * 100}%` }} />
                 </div>
-                <div className="flex h-2 w-full overflow-hidden rounded-full bg-muted">
-                  <div className="h-full bg-emerald-500" style={{ width: `${health.healthyPct}%` }} />
-                  <div className="h-full bg-destructive" style={{ width: `${health.unhealthy ? (health.unhealthy / Math.max(1, health.total)) * 100 : 0}%` }} />
-                </div>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span>渠道 <span className="font-semibold text-foreground">{health.total}</span></span>
-                  <span>健康 <span className="font-semibold text-emerald-600">{health.healthy}</span></span>
-                  <span>不健康 <span className={cn("font-semibold", health.unhealthy ? "text-destructive" : "")}>{health.unhealthy}</span></span>
-                  <span>待检测 <span className="font-semibold">{health.unknown}</span></span>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                  <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />健康 {health.healthy}</span>
+                  <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />需关注 {health.warning}</span>
+                  <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-destructive" />失败 {health.danger}</span>
+                  <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />未检活 {health.unknown}</span>
                 </div>
               </div>
             )}
@@ -254,93 +250,40 @@ export function Dashboard() {
         </Card>
 
         <Card>
-          <CardHeader>
-            <CardTitle className="text-base">聚合健康状态</CardTitle>
-            <CardDescription>近 24 小时请求与失败情况。</CardDescription>
+          <CardHeader className="pb-3">
+            <CardTitle className="text-base">请求趋势</CardTitle>
+            <CardDescription>按日统计（UTC）。悬停柱形查看当日请求数。</CardDescription>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-            {[
-              { label: "24h 失败请求", value: String(data.failures_24h), tone: data.failures_24h ? "text-destructive" : "text-emerald-600" },
-              { label: "今日请求", value: String(data.today_requests), tone: "text-foreground" },
-              { label: "累计请求", value: formatTokens(data.requests), tone: "text-foreground" },
-            ].map((s) => (
-              <div key={s.label} className="rounded-xl border bg-card p-3">
-                <div className="text-[11px] text-muted-foreground">{s.label}</div>
-                <div className={cn("mt-1 text-2xl font-bold tabular-nums", s.tone)}>{s.value}</div>
-              </div>
-            ))}
-            <div className="col-span-2 flex items-center gap-2 rounded-xl border bg-muted/40 p-3 text-xs text-muted-foreground sm:col-span-3">
-              <HardHat className="h-4 w-4 text-primary" />
-              健康状态由健康检查驱动；详细情况请在「上游渠道」中查看。
-            </div>
+          <CardContent>
+            {trend?.series?.length ? <TrendChart series={trend.series} /> : <div className="grid h-36 place-items-center text-sm text-muted-foreground">暂无请求数据</div>}
           </CardContent>
         </Card>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[1.35fr_0.65fr]">
-        <Card>
-          <CardHeader>
-            <button type="button" className="flex w-full items-center justify-between text-left" onClick={() => setGuideOpen((o) => !o)} aria-expanded={guideOpen} aria-controls="setup-guide">
-              <span className="text-base font-semibold">{setupDone ? "✓ 设置已完成" : "开始使用"}</span>
-              <ChevronDown className={cn("h-4 w-4 text-muted-foreground transition-transform", guideOpen ? "rotate-180" : "")} />
-            </button>
-            {!setupDone && <CardDescription>完成三步即可从客户端调用统一模型。</CardDescription>}
-          </CardHeader>
-          {guideOpen && (
-            <CardContent id="setup-guide" className="space-y-3">
-              {[
-                { n: "01", t: "连接上游 Provider", d: "添加 OpenAI、Anthropic、Gemini 或兼容渠道", page: "providers" },
-                { n: "02", t: "建立统一模型路由", d: "把不同渠道的真实模型合并为统一故障转移组", page: "routes" },
-                { n: "03", t: "签发下游 API Key", d: "一把 Key 按权限访问多个渠道和模型", page: "keys" },
-              ].map((s) => (
-                <a
-                  key={s.n}
-                  href={`#${s.page}`}
-                  className="flex cursor-pointer items-center gap-4 rounded-lg border p-3 transition-colors hover:bg-muted/50"
-                >
-                  <div className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-sm font-bold text-primary">
-                    {s.n}
-                  </div>
-                  <div className="flex-1">
-                    <div className="text-sm font-medium">{s.t}</div>
-                    <div className="text-xs text-muted-foreground">{s.d}</div>
-                  </div>
-                  <svg className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" /></svg>
-                </a>
-              ))}
-            </CardContent>
-          )}
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <CardTitle className="text-base">连接信息</CardTitle>
-            <CardDescription>兼容 OpenAI SDK 与常用客户端。</CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="group flex items-center gap-2 rounded-lg bg-muted p-3">
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">接入信息</CardTitle>
+          <CardDescription>兼容 OpenAI SDK 与常用客户端；把 Base URL 与访问密钥填入客户端即可。</CardDescription>
+        </CardHeader>
+        <CardContent className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
+          <div className="space-y-3">
+            <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3">
               <div className="min-w-0 flex-1">
-                <div className="text-[10px] uppercase tracking-wider text-muted-foreground">Base URL</div>
-                <div className="mt-1 truncate font-mono text-sm" title={baseUrl}>{baseUrl}</div>
+                <div className="text-[11px] text-muted-foreground">Base URL</div>
+                <div className="mt-0.5 truncate font-mono text-sm" title={baseUrl}>{baseUrl}</div>
               </div>
-              <CopyButton
-                value={baseUrl}
-                label="复制 Base URL"
-                copiedLabel="Base URL 已复制"
-                iconOnly
-                variant="ghost"
-                size="icon"
-                className="shrink-0"
-              />
+              <CopyButton value={baseUrl} label="复制 Base URL" copiedLabel="Base URL 已复制" iconOnly variant="ghost" size="icon" className="shrink-0" />
             </div>
             <div className="text-xs text-muted-foreground">
-              近一年累计 <span className="font-semibold text-foreground">{formatTokens(data.total_tokens)}</span> token ·{" "}
-              <span className="font-semibold text-foreground">{formatCost(data.cost_micros)}</span> 费用
+              近一年累计 <span className="font-medium text-foreground">{formatTokens(data.total_tokens)}</span> Token · 估算 <span className="font-medium text-foreground">{formatCost(data.cost_micros)}</span> · 累计 <span className="font-medium text-foreground">{data.requests.toLocaleString()}</span> 次请求
             </div>
-            <TokenBar data={data} />
-          </CardContent>
-        </Card>
-      </div>
-    </motion.div>
+          </div>
+          <div className="relative rounded-lg border bg-muted/40">
+            <pre className="overflow-x-auto p-3 pr-12 font-mono text-[12px] leading-relaxed text-muted-foreground">{curl}</pre>
+            <CopyButton value={curl} label="复制示例命令" copiedLabel="示例命令已复制" iconOnly variant="ghost" size="icon" className="absolute right-1.5 top-1.5" />
+          </div>
+        </CardContent>
+      </Card>
+    </div>
   )
 }
