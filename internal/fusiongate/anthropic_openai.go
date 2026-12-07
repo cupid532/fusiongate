@@ -151,6 +151,9 @@ func anthropicMessagesRequestToOpenAI(body map[string]any, upstreamModel string,
 		"messages": messages,
 		"stream":   stream,
 	}
+	if effort, ok := asMap(body["output_config"])["effort"].(string); ok {
+		out["reasoning_effort"] = effort
+	}
 	if maxTokens := num(body["max_tokens"]); maxTokens > 0 {
 		out["max_tokens"] = maxTokens
 	}

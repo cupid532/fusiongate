@@ -18,7 +18,9 @@ func policyFieldValue(path string) any {
 		return 1
 	case "tools", "messages", "input", "include", "system", "stop", "stop_sequences", "contents":
 		return []any{}
-	case "reasoning":
+	case "context_management":
+		return map[string]any{"edits": []any{}}
+	case "output_config", "reasoning":
 		return map[string]any{"effort": "high"}
 	case "text":
 		return map[string]any{"verbosity": "low"}

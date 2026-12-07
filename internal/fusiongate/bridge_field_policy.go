@@ -139,7 +139,9 @@ var bridgeClientFieldPolicy = []bridgeFieldRule{
 	refuse("response_format", "it is a structured-output contract a bridge cannot honour"),
 	refuse("previous_response_id", "it is conversation state a bridge cannot carry"),
 	refuse("conversation", "it is conversation state a bridge cannot carry"),
-	refuse("context_management", "it is conversation state a bridge cannot carry"),
+	drop("context_management", wireMessages), // only no-op edits pass the value check
+	refuse("context_management", "it is conversation state a bridge cannot carry", wireChat, wireResponses, wireGemini),
+	keep("output_config", wireMessages), // only transferable effort levels
 	refuse("truncation", "it changes the answer, not just its shape"),
 	refuse("background", "it changes the answer, not just its shape"),
 	refuse("modalities", "it changes the answer, not just its shape"),

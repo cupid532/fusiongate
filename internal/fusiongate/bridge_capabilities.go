@@ -13,6 +13,23 @@ func droppableBridgeInclude(value string) bool {
 	return strings.HasPrefix(strings.ToLower(strings.TrimSpace(value)), "reasoning.")
 }
 
+// Claude Code requests retention of every thinking turn, even for an empty
+// history. No edit is needed. Actual thinking blocks are checked separately.
+func messagesContextIsNoop(value any) bool {
+	config := asMap(value)
+	edits, ok := config["edits"].([]any)
+	if !ok || len(config) != 1 {
+		return false
+	}
+	for _, raw := range edits {
+		edit := asMap(raw)
+		if len(edit) != 2 || edit["type"] != "clear_thinking_20251015" || edit["keep"] != "all" {
+			return false
+		}
+	}
+	return true
+}
+
 // Native requests never enter here. A bridge must not pretend unsupported
 // state, hosted tools or signed/opaque context can be represented as chat text.
 func validateBridgeCapabilities(client string, raw []byte) error {
@@ -58,6 +75,27 @@ func validateBridgeCapabilitiesFor(client string, raw []byte, opts bridgeOptions
 				continue
 			}
 			return rejectBridgeFeature(field, reason)
+		}
+	}
+	if client == wireMessages {
+		if management := body["context_management"]; management != nil && !messagesContextIsNoop(management) {
+			return reject("context_management")
+		}
+		if output := body["output_config"]; output != nil {
+			config := asMap(output)
+			if config == nil {
+				return reject("output_config")
+			}
+			for _, field := range bridgeFieldNames(config) {
+				if field != "effort" {
+					return reject("output_config." + field)
+				}
+				switch config[field] {
+				case "low", "medium", "high", "xhigh":
+				default:
+					return reject("output_config.effort")
+				}
+			}
 		}
 	}
 	if value, exists := body["store"]; exists {

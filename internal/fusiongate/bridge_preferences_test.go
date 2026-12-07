@@ -1,6 +1,7 @@
 package fusiongate
 
 import (
+	"encoding/json"
 	"net/http"
 	"strings"
 	"sync"
@@ -157,5 +158,43 @@ func TestGroupedToolDeclarationsStillBridgeToChatOnlyChannel(t *testing.T) {
 	}
 	if _, ok := bodies[0]["client_metadata"]; ok {
 		t.Fatalf("client metadata leaked into the chat body: %v", bodies[0]["client_metadata"])
+	}
+}
+
+func TestClaudeCodeContextAndEffortBridgeToResponses(t *testing.T) {
+	raw := []byte(`{"model":"m","messages":[{"role":"user","content":"hello"}],"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all"}]},"output_config":{"effort":"high"}}`)
+	chat, _, _, err := bridgeClientToChatFor(wireMessages, raw, "/v1/messages", bridgeOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _, err := bridgeUpstreamBody(wireResponses, chat, resolvedRoute{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var body map[string]any
+	if err := json.Unmarshal(data, &body); err != nil {
+		t.Fatal(err)
+	}
+	if asMap(body["reasoning"])["effort"] != "high" || body["context_management"] != nil || body["output_config"] != nil {
+		t.Fatalf("unexpected Responses request: %s", data)
+	}
+}
+
+func TestMessagesBridgeRefusesUnrepresentableOptions(t *testing.T) {
+	for _, raw := range []string{
+		`{"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":{"type":"thinking_turns","value":1}}]}}`,
+		`{"context_management":{"edits":[{"type":"clear_tool_uses_20250919"}]}}`,
+		`{"context_management":{"edits":[],"future_option":true}}`,
+		`{"context_management":{"edits":[{"type":"clear_thinking_20251015","keep":"all","extra":true}]}}`,
+		`{"context_management":{"edits":"invalid"}}`,
+		`{"output_config":{"effort":"high","format":{"type":"json_schema"}}}`,
+		`{"output_config":{"effort":{"custom":true}}}`,
+		`{"output_config":{"effort":"unknown"}}`,
+		`{"output_config":"high"}`,
+		`{"context_management":{"edits":[]},"messages":[{"role":"assistant","content":[{"type":"redacted_thinking","data":"opaque"}]}]}`,
+	} {
+		if err := validateBridgeCapabilities(wireMessages, []byte(raw)); err == nil {
+			t.Errorf("accepted unsupported Messages options: %s", raw)
+		}
 	}
 }
