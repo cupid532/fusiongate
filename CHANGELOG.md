@@ -1,5 +1,9 @@
 # Changelog
 
+## V3.78
+
+- Bridge Claude Code Messages requests that retain all thinking turns. Forward supported reasoning effort levels to Chat and Responses. Other context edits and structured output still require a compatible native channel.
+
 ## V3.76
 
 - Restore Gemini pricing sync after Google moved its official pricing tables to AI Studio Markdoc. Read the Standard paid token rates and keep compatibility with the previous HTML page.
