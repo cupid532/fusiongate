@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { motion } from "motion/react"
 import { Plus, Trash2, Plug, Settings2, Server, Wifi, WifiOff, Link2, Search, ListChecks } from "lucide-react"
 import { api } from "@/lib/api"
 import { applySequential, refreshProviderViews, type BatchItemResult } from "@/lib/provider-management"
@@ -143,7 +142,7 @@ export function IPPool() {
   const hiddenSelected = nodes.filter((node) => selected.has(node.id) && !filtered.some((item) => item.id === node.id)).length
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+    <div>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">IP 池</h1>
@@ -351,6 +350,6 @@ export function IPPool() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </motion.div>
+    </div>
   )
 }

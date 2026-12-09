@@ -6,7 +6,6 @@ import { providerModelsApi } from "@/lib/api"
 import { refreshProviderViews } from "@/lib/provider-management"
 import { modelDisplayName } from "@/lib/model-display-name"
 import type { ProviderKey, ProviderKeyModel } from "@/lib/types"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -189,18 +188,4 @@ export function ProviderModelsPanel({ open, providerId, onClose, onDirtyChange, 
       <ManualModelDialog open={manualOpen} onOpenChange={setManualOpen} providerId={providerId} keys={keys} selectedKeyId={selectedKeyId} editing={editingModel} initialModels={copyModels} onBusyChange={setManualBusy} />
       {onClose && <div className="flex justify-end"><Button variant="outline" disabled={busy} onClick={onClose}>关闭</Button></div>}
   </div>
-}
-
-export function ProviderModelManagementDialog({ open, onOpenChange, providerId, providerName }: {
-  open: boolean
-  onOpenChange: (value: boolean) => void
-  providerId: number
-  providerName: string
-}) {
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="flex max-h-[90vh] max-w-5xl flex-col overflow-hidden">
-      <DialogHeader><DialogTitle>模型管理 · {providerName}</DialogTitle><DialogDescription>按 Key 管理真实模型清单；保存后才会参与网关路由。</DialogDescription></DialogHeader>
-      <ProviderModelsPanel open={open} providerId={providerId} onClose={() => onOpenChange(false)} />
-    </DialogContent>
-  </Dialog>
 }

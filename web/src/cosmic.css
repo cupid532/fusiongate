@@ -1,6 +1,6 @@
 /* FusionGate / Orbital control plane. Keep decoration out of the data path. */
 @layer base {
-  body { margin: 0; font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  body { margin: 0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
   ::selection { background: #a4f6ff; color: #082035; }
   :where(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid var(--ring); outline-offset: 4px; }
   button:not(:disabled), summary, select { cursor: pointer; }
@@ -8,7 +8,13 @@
   :where(input, textarea, select) { accent-color: var(--primary); }
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
+    /* Keep indefinite spinners readable; the blanket rule above would freeze them on frame one. */
+    .animate-spin { animation-name: spin !important; animation-duration: 1s !important; animation-timing-function: linear !important; animation-iteration-count: infinite !important; }
   }
+}
+
+@keyframes spin {
+  to { transform: rotate(360deg); }
 }
 
 .console-shell { background: radial-gradient(ellipse at 75% 0%, #338aff09, transparent 48%), var(--background); }

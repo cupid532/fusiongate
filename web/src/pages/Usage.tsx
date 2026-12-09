@@ -35,11 +35,11 @@ export function Usage() {
   const [tab, setTab] = useState<Tab>("overview")
   const [heatmapMetric, setHeatmapMetric] = useState<HeatmapMetric>("total_tokens")
 
-  const { data: providers = [] } = useQuery({
+  const { data: providers = [], isError: providersFailed } = useQuery({
     queryKey: ["providers"],
     queryFn: () => api<Provider[]>("/api/admin/providers"),
   })
-  const { data: keys = [] } = useQuery({
+  const { data: keys = [], isError: keysFailed } = useQuery({
     queryKey: ["keys"],
     queryFn: () => api<APIKey[]>("/api/admin/keys"),
   })
@@ -103,19 +103,19 @@ export function Usage() {
   ]
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+    <div>
       <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">用量与费用</h1>
           <p className="mt-1 text-sm text-muted-foreground">按时间、模型、密钥与渠道多维分析 Token 用量与估算费用。</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <select aria-label="按渠道筛选用量" value={providerId} onChange={(e) => setProviderId(e.target.value)} className={inputStyles}>
-            <option value="">全部渠道</option>
+          <select aria-label="按渠道筛选用量" value={providerId} onChange={(e) => setProviderId(e.target.value)} className={inputStyles} disabled={providersFailed}>
+            <option value="">{providersFailed ? "渠道列表加载失败" : "全部渠道"}</option>
             {providers.map((p) => (<option key={p.id} value={p.id}>{p.name}</option>))}
           </select>
-          <select aria-label="按访问密钥筛选用量" value={apiKeyId} onChange={(e) => setApiKeyId(e.target.value)} className={inputStyles}>
-            <option value="">全部 Key</option>
+          <select aria-label="按访问密钥筛选用量" value={apiKeyId} onChange={(e) => setApiKeyId(e.target.value)} className={inputStyles} disabled={keysFailed}>
+            <option value="">{keysFailed ? "密钥列表加载失败" : "全部 Key"}</option>
             {keys.map((k) => (<option key={k.id} value={k.id}>{k.name}</option>))}
           </select>
           <input aria-label="按模型筛选用量" value={model} onChange={(e) => setModel(e.target.value)} placeholder="模型名（可选）" className={cn(inputStyles, "px-3")} />
@@ -177,9 +177,9 @@ export function Usage() {
                       const uncachedInput = Math.max(0, s.input_tokens - s.cached_tokens)
                       return (
                         <div key={i} className="flex h-full flex-1 flex-col justify-end gap-px" title={`${s.date}\n输入 ${formatTokens(s.input_tokens)} · 缓存 ${formatTokens(s.cached_tokens)} · 输出 ${formatTokens(s.output_tokens)}`}>
-                          <motion.div className="w-full bg-orange-400" initial={{ height: 0 }} animate={{ height: `${(s.output_tokens / total) * h}%` }} transition={{ duration: 0.5, delay: i * 0.01, ease: [0.16, 1, 0.3, 1] }} />
-                          <motion.div className="w-full bg-violet-400" initial={{ height: 0 }} animate={{ height: `${(s.cached_tokens / total) * h}%` }} transition={{ duration: 0.5, delay: i * 0.01, ease: [0.16, 1, 0.3, 1] }} />
-                          <motion.div className="w-full bg-blue-400" initial={{ height: 0 }} animate={{ height: `${(uncachedInput / total) * h}%` }} transition={{ duration: 0.5, delay: i * 0.01, ease: [0.16, 1, 0.3, 1] }} />
+                          <motion.div className="w-full bg-orange-400" initial={{ height: 0 }} animate={{ height: `${(s.output_tokens / total) * h}%` }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} />
+                          <motion.div className="w-full bg-violet-400" initial={{ height: 0 }} animate={{ height: `${(s.cached_tokens / total) * h}%` }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} />
+                          <motion.div className="w-full bg-blue-400" initial={{ height: 0 }} animate={{ height: `${(uncachedInput / total) * h}%` }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} />
                         </div>
                       )
                     })}
@@ -209,7 +209,7 @@ export function Usage() {
                     <div key={m.key}>
                       <div className="mb-2 flex items-center justify-between text-sm"><span className="font-medium">{m.label}</span><span className="text-xs text-muted-foreground">{formatTokens(data.totals[m.key])}</span></div>
                       <div className="flex h-20 items-end gap-1">
-                        {data.series.map((s, i) => (<motion.div key={i} className={cn("flex-1 rounded-t bg-gradient-to-t", m.color)} initial={{ height: 0 }} animate={{ height: `${Math.max(2, (s[m.key] / max) * 100)}%` }} transition={{ duration: 0.4, delay: i * 0.01 }} title={`${s.date}: ${formatTokens(s[m.key])}`} />))}
+                        {data.series.map((s, i) => (<motion.div key={i} className={cn("flex-1 rounded-t bg-gradient-to-t", m.color)} initial={{ height: 0 }} animate={{ height: `${Math.max(2, (s[m.key] / max) * 100)}%` }} transition={{ duration: 0.35 }} title={`${s.date}: ${formatTokens(s[m.key])}`} />))}
                       </div>
                     </div>
                   )
@@ -270,7 +270,7 @@ export function Usage() {
           )}
         </div>
       )}
-    </motion.div>
+    </div>
   )
 }
 

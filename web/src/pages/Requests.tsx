@@ -363,7 +363,7 @@ export function Requests() {
   }, [firstPage?.totals])
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+    <div>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">请求账本</h1>
@@ -656,8 +656,18 @@ export function Requests() {
                   {rows.map((r) => (
                     <Fragment key={r.id}>
                       <tr
-                        className="cursor-pointer border-b border-border/50 last:border-0 even:bg-muted/30 hover:bg-muted/50 transition-colors duration-150"
+                        role="button"
+                        tabIndex={0}
+                        aria-expanded={expandedId === r.request_id}
+                        aria-label={`${expandedId === r.request_id ? "收起" : "展开"}请求 ${r.request_id}`}
+                        className="cursor-pointer border-b border-border/50 last:border-0 even:bg-muted/30 hover:bg-muted/50 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                         onClick={() => setExpandedId(expandedId === r.request_id ? null : r.request_id)}
+                        onKeyDown={(event) => {
+                          if (event.key === "Enter" || event.key === " ") {
+                            event.preventDefault()
+                            setExpandedId(expandedId === r.request_id ? null : r.request_id)
+                          }
+                        }}
                       >
                         <td className="px-4 py-3 text-xs text-muted-foreground">{timeAgo(r.created_at)}</td>
                         <td className="px-4 py-3">
@@ -795,6 +805,6 @@ export function Requests() {
           )}
         </CardContent>
       </Card>
-    </motion.div>
+    </div>
   )
 }

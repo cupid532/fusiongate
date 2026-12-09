@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react"
-import { AnimatePresence, motion, MotionConfig } from "motion/react"
+import { AnimatePresence, motion } from "motion/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "./providers/auth"
 import { useTheme } from "./providers/theme"
@@ -172,13 +172,14 @@ export default function App() {
   const doLogout = useCallback(() => { void logout() }, [logout])
   const doRefresh = useCallback(() => { void refreshAll() }, [refreshAll])
 
-  // Escape closes the mobile drawer. It is a modal overlay, so this is the
-  // behaviour anyone would expect; previously the only way out was to hit the
-  // small × or the scrim.
+  // Escape closes the mobile drawer. Skip when a dialog already owns Escape
+  // so one keypress does not dismiss both the dialog and the drawer.
   useEffect(() => {
     if (!sidebarOpen) return
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSidebarOpen(false)
+      if (event.key !== "Escape") return
+      if (document.querySelector('[role="dialog"][data-state="open"], [data-radix-dialog-content]')) return
+      setSidebarOpen(false)
     }
     window.addEventListener("keydown", onKey)
     return () => window.removeEventListener("keydown", onKey)
@@ -200,27 +201,26 @@ export default function App() {
   if (loading) {
     return (
       <div className="grid min-h-screen place-items-center">
-        <div className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
+        <div role="status" aria-label="正在加载控制台" className="h-5 w-5 animate-spin rounded-full border-2 border-primary border-t-transparent" />
       </div>
     )
   }
   if (!authenticated) return <Login />
 
   return (
-    <MotionConfig reducedMotion="user">
     <div className="console-shell min-h-screen">
       <a className="skip-to-content" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus() }}>跳到正文</a>
       <NavProgress page={page} />
       <Sidebar page={page} onNavigate={navigate} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onSearch={() => setPaletteOpen(true)} />
-      <div className="md:ml-[232px]">
+      <div className="md:ml-[232px]" {...(sidebarOpen ? { inert: true } : {})}>
         <Topbar page={page} onMenu={() => setSidebarOpen(true)} onSearch={() => setPaletteOpen(true)} onRefresh={doRefresh} onLogout={doLogout} refreshing={refreshing} lastRefresh={lastRefresh} />
         <main id="main-content" tabIndex={-1} className="console-content mx-auto max-w-[1600px] px-4 py-6 pb-16 sm:px-6 md:px-8">
           <AnimatePresence mode="wait">
             <motion.div
               key={page}
-              initial={{ opacity: 0, y: 6 }}
-              animate={{ opacity: 1, y: 0, transition: { duration: 0.25, ease: [0.16, 1, 0.3, 1] } }}
-              exit={{ opacity: 0, transition: { duration: 0.12 } }}
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1, transition: { duration: 0.18 } }}
+              exit={{ opacity: 0, transition: { duration: 0.1 } }}
             >
               <Suspense fallback={<PageFallback />}>{pageContent(page)}</Suspense>
             </motion.div>
@@ -229,6 +229,5 @@ export default function App() {
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onNavigate={navigate} theme={theme} onToggleTheme={toggle} onRefresh={doRefresh} onLogout={doLogout} />
     </div>
-    </MotionConfig>
   )
 }

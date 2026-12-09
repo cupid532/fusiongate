@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { motion } from "motion/react"
 import { useAutoAnimate } from "@formkit/auto-animate/react"
 import { Plus, Trash2, Eye, Loader2, Settings2, Lock, Search } from "lucide-react"
 import { api } from "@/lib/api"
@@ -123,7 +122,12 @@ export function Keys() {
       }
       if (f.allow_models.trim()) body.allow_models = f.allow_models
       if (f.deny_models.trim()) body.deny_models = f.deny_models
-      if (f.budget_usd.trim()) body.budget_micros = Math.round(Number(f.budget_usd) * 1_000_000)
+      const budgetText = f.budget_usd.trim()
+      if (budgetText) {
+        const usd = Number(budgetText)
+        if (!Number.isFinite(usd) || usd < 0) throw new Error("预算必须是非负数字")
+        body.budget_micros = Math.round(usd * 1_000_000)
+      }
       if (!f.never_expires && f.expires_at) body.expires_at = localToISO(f.expires_at)
       return api<{ id: number; key: string }>("/api/admin/keys", { method: "POST", body: JSON.stringify(body) })
     },
@@ -220,7 +224,13 @@ export function Keys() {
     }
     // PATCH uses zero for no budget and an empty string to clear expiry;
     // omission and JSON null both leave the stored fields unchanged.
-    patch.budget_usd = Number(editForm.budget_usd.trim() || "0")
+    const budgetText = editForm.budget_usd.trim()
+    const budgetUsd = budgetText ? Number(budgetText) : 0
+    if (!Number.isFinite(budgetUsd) || budgetUsd < 0) {
+      notifyError("预算必须是非负数字")
+      return
+    }
+    patch.budget_usd = budgetUsd
     if (editForm.never_expires) {
       patch.expires_at = ""
     } else if (editForm.expires_at) {
@@ -230,7 +240,7 @@ export function Keys() {
   }
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+    <div>
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">访问密钥</h1>
@@ -448,6 +458,6 @@ export function Keys() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </motion.div>
+    </div>
   )
 }

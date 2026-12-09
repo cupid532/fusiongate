@@ -44,6 +44,9 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
 
   const confirm = useCallback((options: ConfirmOptions) => {
     return new Promise<boolean>((resolve) => {
+      // A second confirm used to overwrite pendingRef and leave the first
+      // caller's promise hanging forever (e.g. nested delete/close flows).
+      if (pendingRef.current) pendingRef.current.resolve(false)
       const entry = { ...options, resolve }
       pendingRef.current = entry
       setTyped("")

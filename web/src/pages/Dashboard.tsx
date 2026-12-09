@@ -42,14 +42,14 @@ function TrendChart({ series }: { series: { date: string; requests: number }[] }
         <span className="text-xs text-muted-foreground">次请求 · 近 {series.length} 天</span>
       </div>
       <div className="flex h-28 items-end gap-1.5" role="img" aria-label={`近 ${series.length} 天请求趋势`}>
-        {series.map((d, i) => (
+        {series.map((d) => (
           <div key={d.date} className="group flex h-full flex-1 flex-col items-center justify-end gap-1">
             <span className="text-[10px] tabular-nums text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">{d.requests}</span>
             <motion.div
               className="w-full rounded-t-[3px] bg-primary/70 group-hover:bg-primary"
               initial={{ height: 0 }}
               animate={{ height: `${Math.max((d.requests / max) * 100, d.requests ? 4 : 1.5)}%` }}
-              transition={{ duration: 0.45, delay: i * 0.025, ease: [0.16, 1, 0.3, 1] }}
+              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
               title={`${d.date}: ${d.requests} 次请求`}
             />
           </div>

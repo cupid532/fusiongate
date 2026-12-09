@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query"
-import { motion } from "motion/react"
 import { Plus, RefreshCw, Search, HeartPulse, DatabaseBackup, Archive, FolderTree, GripVertical, ExternalLink, Network, Trash2, LoaderCircle, KeyRound, Boxes, ScrollText, Settings2, ChevronDown, Info } from "lucide-react"
 import { api } from "@/lib/api"
 import { providersApi, providerStatus, refreshProviderViews, isUncertainError, type ProviderPatch } from "@/lib/provider-management"
@@ -156,7 +155,7 @@ export function Providers() {
     } catch (error) { setBatchCheck(error instanceof Error ? error.message : "配置读取失败，请稍后重试") }
     finally { setCheckingBatch(false) }
   }
-  return <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+  return <div>
     <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
       <div><h1 className="text-2xl font-semibold tracking-tight">上游渠道</h1><p className="mt-1 text-sm text-muted-foreground">管理 API 渠道的 Key、模型、优先级与网络出口。OAuth 授权账号在「认证文件」中管理。</p></div>
       <div className="flex flex-wrap gap-2">
@@ -220,5 +219,5 @@ export function Providers() {
         dialog would otherwise sit on 「正在启动检活…」 and never issue a request. */}
     {healthIds.length > 0 && <HealthCheckDialog open autoStart={healthIds.length > 1} onOpenChange={(open) => { if (!open) setHealthIds([]) }} providerIds={healthIds} title={"批量检活 · " + healthIds.length + " 个渠道"} />}
     <ExportImportDialog open={backupOpen} onOpenChange={setBackupOpen} /><GroupManager open={groupOpen} onOpenChange={setGroupOpen} />
-  </motion.div>
+  </div>
 }

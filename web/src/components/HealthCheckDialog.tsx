@@ -76,14 +76,19 @@ export function ProviderHealthPanel({ open, providerId, providerIds: batchIds, o
   }, [qc, providerIds])
 
   useEffect(() => {
-    if (!open) return
+    // Only clear the auto-start latch when the dialog closes. Resetting it on
+    // every open-effect run (including React Strict Mode's remount) caused a
+    // second real generation probe to fire immediately after the first.
+    if (!open) {
+      autoStarted.current = false
+      return
+    }
     setJob(null)
     setError("")
     setBlocker(null)
     setSelectedRoutes(new Set())
     setSelectedKeys(new Set())
     setProblemsOnly(false)
-    autoStarted.current = false
   }, [open, single])
 
   // While we have no job of our own, keep an eye on the single manual slot so

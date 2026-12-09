@@ -1,9 +1,6 @@
-import type { Provider } from "@/lib/types"
 import {
   PROTOCOL_METHOD_LABELS,
   PROTOCOL_METHODS,
-  protocolMethod,
-  protocolMethodLabel,
   supportsProtocolMethod,
   type ProtocolMethod,
 } from "@/lib/protocol-methods"
@@ -32,15 +29,5 @@ export function ProtocolMethodSelect({
         </option>
       ))}
     </select>
-  )
-}
-
-export function ProviderProtocolLabel({ provider }: { provider: Provider }) {
-  const dedicated = !PROTOCOL_METHODS.slice(1).some((method) => supportsProtocolMethod(provider.type, method))
-  return (
-    <span className="text-xs text-muted-foreground" title={dedicated ? "使用该渠道的专用认证和上游接口；其他接口方式不可用" : "渠道访问上游时采用的接口方式"}>
-      {protocolMethodLabel(provider.protocol_policy, provider.protocol_preference)}
-      {dedicated && protocolMethod(provider.protocol_policy, provider.protocol_preference) === "auto" ? "（专用接口）" : ""}
-    </span>
   )
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## V3.79
+
+- Console hygiene: clear access-key budgets on edit, settle superseded confirm dialogs, and stop Strict Mode from double-starting health probes.
+- Improve drawer/dialog Escape handling, ledger row keyboard access, password toggle labels, heatmap contrast, and Usage filter failure states.
+- Reduce stacked page/chart motion, drop unused dialog shells and quality-detector types, and clarify login copy / system font stack.
+
 ## V3.78
 
 - Bridge Claude Code Messages requests that retain all thinking turns. Forward supported reasoning effort levels to Chat and Responses. Other context edits and structured output still require a compatible native channel.

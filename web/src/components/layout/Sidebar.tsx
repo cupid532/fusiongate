@@ -1,5 +1,5 @@
 import { motion } from "motion/react"
-import { useState } from "react"
+import { useEffect, useState } from "react"
 import {
   LayoutDashboard,
   FileKey,
@@ -95,6 +95,20 @@ export function Sidebar({
   const versionLabel = version.startsWith("{{") ? "开发版" : version
   const { theme, toggle } = useTheme()
   const isMac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform)
+  // Drawer chrome only applies below md; on desktop the rail stays interactive
+  // even when `open` is false.
+  const [isMobile, setIsMobile] = useState(false)
+  useEffect(() => {
+    if (typeof window.matchMedia !== "function") return
+    const mq = window.matchMedia("(max-width: 767px)")
+    const sync = () => setIsMobile(mq.matches)
+    sync()
+    mq.addEventListener("change", sync)
+    return () => mq.removeEventListener("change", sync)
+  }, [])
+  // Without matchMedia (jsdom / SSR) keep the rail interactive so tests and
+  // desktop-first paint are not locked behind an inert drawer.
+  const drawerHidden = isMobile && !open
 
   return (
     <>
@@ -110,6 +124,8 @@ export function Sidebar({
         />
       )}
       <aside
+        aria-hidden={drawerHidden || undefined}
+        {...(drawerHidden ? { inert: true } : {})}
         className={cn(
           "console-sidebar fixed inset-y-0 left-0 z-40 flex w-[232px] flex-col border-r bg-sidebar px-3 py-4 text-sidebar-foreground transition-transform duration-200 md:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",

@@ -1,6 +1,5 @@
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { motion } from "motion/react"
 import { Coins, Search } from "lucide-react"
 import { CopyButton } from "@/components/ui/copy-button"
 import { api } from "@/lib/api"
@@ -133,7 +132,7 @@ export function ModelPrices() {
   const total = groups.reduce((sum, group) => sum + group.model_count, 0)
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+    <div>
       <div className="mb-6 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 id="model-prices-title" className="text-2xl font-bold tracking-tight">模型价格</h1>
@@ -187,7 +186,7 @@ export function ModelPrices() {
         )}
       <DetailDialog key={`detail:${selected?.id}`} model={selected} onClose={() => setSelected(null)} onEstimate={(model) => { setSelected(null); setEstimating(model) }} />
       <EstimateDialog key={`estimate:${estimating?.id}`} model={estimating} onClose={() => setEstimating(null)} />
-    </motion.div>
+    </div>
   )
 }
 

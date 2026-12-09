@@ -9,7 +9,7 @@ import { useAuth } from "@/providers/auth"
 const features = [
   { icon: ShieldCheck, label: "凭据本地加密" },
   { icon: EyeOff, label: "请求内容零存储" },
-  { icon: Database, label: "SQLite 无依赖" },
+  { icon: Database, label: "单文件 SQLite" },
 ]
 
 export function Login() {
@@ -46,11 +46,10 @@ export function Login() {
             <span className="eyebrow">分散的智能，统一的入口。</span>
             <p>连接不同模型，让每一次调用<br />都有清晰的路由、权限与记录。</p>
           </div>
-          <span className="orbit-caption">MANY MODELS.<br />ONE GRAVITY CENTER. ↗</span>
         </div>
         <div className="login-story-footer">
           <span>SELF-HOSTED. BY DESIGN.</span>
-          <span>OpenAI compatible ↗</span>
+          <span>OpenAI compatible</span>
         </div>
       </section>
 

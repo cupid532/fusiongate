@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
-import { motion } from "motion/react"
 import { Check, Coins, Pencil, Plus, RefreshCw, Search, Trash2, X, ChevronRight, ArrowRightLeft, ChevronsDownUp, ChevronsUpDown } from "lucide-react"
 import { api } from "@/lib/api"
 import type { ModelAlias, PricingStatus, PricingSyncResult, Route, RoutingSettings } from "@/lib/types"
@@ -159,7 +158,7 @@ export function Routes() {
   const status = pricing?.status ?? {}
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+    <div>
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div><h1 className="text-2xl font-bold tracking-tight">模型路由</h1><p className="mt-1 text-sm text-muted-foreground">同一调用名称下的渠道组成故障转移组，按顺序尝试；可在此调整成员、别名与定价。</p></div>
         <div className="flex flex-wrap items-center gap-2"><Button variant="outline" onClick={() => { setEditingRoute(null); setInitialModel(""); setNewGroup(false); setRouteOpen(true) }}><Plus />添加渠道成员</Button><Button onClick={() => { setEditingRoute(null); setInitialModel(""); setNewGroup(true); setRouteOpen(true) }}><Plus />新建请求模型</Button></div>
@@ -250,6 +249,6 @@ export function Routes() {
       {renameModel && <ModelGroupRenameDialog model={renameModel} onClose={() => setRenameModel("")} />}
       <PricingDialog open={pricingOpen} onOpenChange={setPricingOpen} model={pricingModel} routes={selectedRoutes} />
       {updateRoute.error && <div role="alert" className="fixed bottom-4 right-4 max-w-md rounded-lg border border-destructive/30 bg-background px-4 py-3 text-sm text-destructive shadow-lg">{updateRoute.error.message}</div>}
-    </motion.div>
+    </div>
   )
 }

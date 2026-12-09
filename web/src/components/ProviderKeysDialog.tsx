@@ -6,7 +6,6 @@ import { providersApi, refreshProviderViews } from "@/lib/provider-management"
 import type { ProviderKey } from "@/lib/types"
 import { EgressSelect } from "@/components/EgressSelect"
 import { ModelSetupFields, useModelSetup, useSetupRequest } from "@/components/ModelSetup"
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -115,14 +114,4 @@ export function ProviderKeysPanel({ open, providerId, onManageModels, onClose, o
     })}</div>}
     {onClose && <div className="flex justify-end"><Button variant="outline" disabled={busy} onClick={onClose}>关闭</Button></div>}
   </div>
-}
-
-export function ProviderKeysDialog({ open, onOpenChange, providerId, providerName, onManageModels }: {
-  open: boolean
-  onOpenChange: (value: boolean) => void
-  providerId: number
-  providerName: string
-  onManageModels?: () => void
-}) {
-  return <Dialog open={open} onOpenChange={onOpenChange}><DialogContent className="max-h-[90vh] max-w-3xl overflow-y-auto"><DialogHeader><DialogTitle>Key 管理 · {providerName}</DialogTitle><DialogDescription>每行配置独立保存；模型配置请进入模型管理。</DialogDescription></DialogHeader><ProviderKeysPanel open={open} providerId={providerId} onManageModels={onManageModels} onClose={() => onOpenChange(false)} /></DialogContent></Dialog>
 }

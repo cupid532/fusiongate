@@ -2,13 +2,6 @@ import { useEffect, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { api } from "@/lib/api"
 import { formatCost } from "@/lib/utils"
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -125,21 +118,4 @@ export function ProviderBalancePanel({ open, providerId, onClose, onSaved }: Pan
         </div>
     </div>
   )
-}
-
-export function BalanceDialog({ open, onOpenChange, providerId, providerName }: {
-  open: boolean
-  onOpenChange: (v: boolean) => void
-  providerId: number
-  providerName: string
-}) {
-  return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="max-w-lg">
-      <DialogHeader>
-        <DialogTitle>余额设置 · {providerName}</DialogTitle>
-        <DialogDescription>设置渠道余额基线与模型分类换算倍率，用于计算余额消耗；不会替代每张 Key 的成本倍率。</DialogDescription>
-      </DialogHeader>
-      <ProviderBalancePanel open={open} providerId={providerId} onClose={() => onOpenChange(false)} onSaved={() => onOpenChange(false)} />
-    </DialogContent>
-  </Dialog>
 }

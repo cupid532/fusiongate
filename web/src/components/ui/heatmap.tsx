@@ -27,7 +27,8 @@ export function Heatmap({
   function alpha(v: number) {
     if (v <= 0) return 0
     const t = Math.log1p(v) / Math.log1p(max)
-    return 0.12 + t * 0.88
+    // Floor high enough that white labels stay readable on light cards.
+    return 0.35 + t * 0.65
   }
 
   return (
@@ -41,16 +42,20 @@ export function Heatmap({
           {matrix.map((row, ri) => (
             <Fragment key={ri}>
               <div className="pr-2 text-right text-[10px] text-muted-foreground">{rowLabels[ri]}</div>
-              {row.map((v, ci) => (
+              {row.map((v, ci) => {
+                const tip = formatTooltip ? formatTooltip(rowLabels[ri], colLabels[ci], v, ri, ci) : `${rowLabels[ri]} / ${colLabels[ci]}: ${formatCell ? formatCell(v) : v}`
+                return (
                 <div
                   key={ci}
-                  className={cn("grid aspect-square min-h-[22px] place-items-center rounded-[4px] text-[9px] tabular-nums text-white/90", cellClassName)}
-                  style={{ backgroundColor: v > 0 ? `rgba(56, 189, 248, ${alpha(v)})` : "transparent", outline: v > 0 ? "none" : "1px solid var(--border, #e2e8f0)" }}
-                  title={formatTooltip ? formatTooltip(rowLabels[ri], colLabels[ci], v, ri, ci) : `${rowLabels[ri]} / ${colLabels[ci]}: ${formatCell ? formatCell(v) : v}`}
+                  className={cn("grid aspect-square min-h-[22px] place-items-center rounded-[4px] text-[9px] tabular-nums text-white", cellClassName)}
+                  style={{ backgroundColor: v > 0 ? `rgba(14, 116, 144, ${alpha(v)})` : "transparent", outline: v > 0 ? "none" : "1px solid var(--border, #e2e8f0)" }}
+                  title={tip}
+                  aria-label={tip}
                 >
                   {v > 0 && (formatCell ? formatCell(v) : v)}
                 </div>
-              ))}
+                )
+              })}
             </Fragment>
           ))}
         </div>

@@ -1,7 +1,6 @@
 import { useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { useAutoAnimate } from "@formkit/auto-animate/react"
-import { motion } from "motion/react"
 import {
   FileKey, Plus, Trash2, HeartPulse, ScanSearch, Network,
   ListChecks, CloudUpload, FileText, Power, PowerOff, Search,
@@ -245,7 +244,7 @@ export function AuthFiles() {
   })
 
   return (
-    <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
+    <div>
       {/* ---- Header + batch action bar ---- */}
       <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
@@ -613,7 +612,7 @@ export function AuthFiles() {
         providerIds={egressIds}
         onApplied={(ids) => setSelected((previous) => new Set([...previous].filter((id) => !ids.includes(id))))}
       />
-    </motion.div>
+    </div>
   )
 }
 
