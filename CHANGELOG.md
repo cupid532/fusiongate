@@ -1,5 +1,9 @@
 # Changelog
 
+## V3.80
+
+- Point deploy-from-origin health probes at host port 18788 so post-deploy checks match the published compose mapping.
+
 ## V3.79
 
 - Console hygiene: clear access-key budgets on edit, settle superseded confirm dialogs, and stop Strict Mode from double-starting health probes.
