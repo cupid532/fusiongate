@@ -1,5 +1,10 @@
 # Changelog
 
+## V3.81
+
+- Preserve Chat `response_format` across bridges to Responses by mapping it to `text.format`, so Codex and other Responses channels are no longer skipped for structured-output clients.
+- Add gateway `bridge_contract_mode` (`strict` | `adaptive`): adaptive drops relaxable contracts only after no preserving channel remains, and advertises losses via `X-FusionGate-Lost-Contract`.
+
 ## V3.80
 
 - Point deploy-from-origin health probes at host port 18788 so post-deploy checks match the published compose mapping.

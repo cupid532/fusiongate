@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 // inferenceSettings are reliability parameters for the single routing strategy.
@@ -20,6 +21,10 @@ type inferenceSettings struct {
 	SessionIdleDays       int    `json:"session_idle_days"`
 	SessionMaxDays        int    `json:"session_max_days"`
 	SessionCapacity       int    `json:"session_capacity"`
+	// BridgeContractMode controls what happens when no channel can honour a
+	// relaxable structured-output contract: strict refuses; adaptive drops the
+	// contract and serves a degraded answer.
+	BridgeContractMode string `json:"bridge_contract_mode"`
 }
 
 func defaultInferenceSettings() inferenceSettings {
@@ -32,6 +37,7 @@ func defaultInferenceSettings() inferenceSettings {
 		SessionIdleDays:       7,
 		SessionMaxDays:        30,
 		SessionCapacity:       10000,
+		BridgeContractMode:    bridgeContractStrict,
 	}
 }
 
@@ -53,15 +59,29 @@ func (a *App) inferenceSettingsFor(ctx context.Context) (inferenceSettings, erro
 	if s.Strategy != "priority_failover" {
 		s.Strategy = "priority_failover"
 	}
+	s.BridgeContractMode = normalizeBridgeContractMode(s.BridgeContractMode)
 	if err := s.validate(); err != nil {
 		return defaultInferenceSettings(), nil
 	}
 	return s, nil
 }
 
+func normalizeBridgeContractMode(mode string) string {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case bridgeContractAdaptive:
+		return bridgeContractAdaptive
+	default:
+		return bridgeContractStrict
+	}
+}
+
 func (s inferenceSettings) validate() error {
 	if s.Strategy != "priority_failover" {
 		return fmt.Errorf("only priority_failover is supported")
+	}
+	mode := strings.ToLower(strings.TrimSpace(s.BridgeContractMode))
+	if mode != "" && mode != bridgeContractStrict && mode != bridgeContractAdaptive {
+		return fmt.Errorf("bridge_contract_mode must be strict or adaptive")
 	}
 	if s.ChannelAttempts < 1 || s.ChannelAttempts > 5 {
 		return fmt.Errorf("channel_attempts must be between 1 and 5")
@@ -108,6 +128,7 @@ func (a *App) inferenceRoutingSettings(w http.ResponseWriter, r *http.Request, _
 			fail(w, http.StatusBadRequest, "invalid_settings", err.Error())
 			return
 		}
+		next.BridgeContractMode = normalizeBridgeContractMode(next.BridgeContractMode)
 		if a.cfg.MaxFailoverAttempts > 0 && next.MaxAttempts != a.cfg.MaxFailoverAttempts {
 			fail(w, http.StatusConflict, "environment_override", "max_attempts is controlled by FUSIONGATE_MAX_FAILOVER_ATTEMPTS")
 			return

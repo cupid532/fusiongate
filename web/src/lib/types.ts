@@ -407,6 +407,8 @@ export const ROUTING_STRATEGY_HELP: Record<RoutingStrategy, string> = {
  * `GET /api/admin/routing`. These tune retries and session retention; they are
  * not a choice of selection algorithm.
  */
+export type BridgeContractMode = "strict" | "adaptive"
+
 export interface RoutingSettings {
   strategy: RoutingStrategy
   channel_attempts: number
@@ -416,6 +418,8 @@ export interface RoutingSettings {
   session_idle_days: number
   session_max_days: number
   session_capacity: number
+  /** strict refuses unpreservable contracts; adaptive drops relaxable ones after failover. */
+  bridge_contract_mode: BridgeContractMode
 }
 
 export interface ProviderKeyModel {

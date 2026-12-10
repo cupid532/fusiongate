@@ -19,6 +19,7 @@ const settings = {
   session_idle_days: 7,
   session_max_days: 30,
   session_capacity: 10000,
+  bridge_contract_mode: "strict",
 }
 
 function json(value: unknown) {

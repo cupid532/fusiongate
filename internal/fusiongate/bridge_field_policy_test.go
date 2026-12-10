@@ -131,10 +131,14 @@ func TestEveryDeclaredFieldIsPrintable(t *testing.T) {
 }
 
 // The intermediate Chat body follows the same criterion, so a target cannot
-// accept something the client leg refused.
+// accept something the client leg refused. Rules are protocol-scoped: only the
+// entry that covers the target under test is judged.
 func TestChatBodyPolicyAcceptsWhatTheTargetsExpress(t *testing.T) {
 	for _, target := range []string{wireResponses, wireMessages} {
 		for _, rule := range bridgeChatFieldPolicy {
+			if !rule.covers(target) {
+				continue
+			}
 			_, refused := bridgeFieldRefusal(bridgeChatFieldPolicy, target, rule.path)
 			if refused != (rule.disposition == bridgeRefuse) {
 				t.Fatalf("%s target treats %q inconsistently", target, rule.path)

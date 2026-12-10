@@ -25,7 +25,7 @@ func TestAuditRecordsRefusedFieldPerChannel(t *testing.T) {
 	}
 	defer a.Close()
 	z := auditRoute()
-	rejection := validateBridgeCapabilities(wireChat, []byte(`{"model":"m","messages":[],"response_format":{"type":"json_object"}}`))
+	rejection := validateBridgeRoute(wireChat, wireMessages, []byte(`{"model":"m","messages":[],"response_format":{"type":"json_object"}}`), "/v1/chat/completions")
 	if rejection == nil {
 		t.Fatal("the fixture must be refused")
 	}

@@ -135,7 +135,7 @@ func setGatewayCORS(w http.ResponseWriter, r *http.Request, allowlist string) {
 		requestedHeaders = "Authorization, Content-Type, X-API-Key"
 	}
 	h.Set("Access-Control-Allow-Headers", requestedHeaders)
-	h.Set("Access-Control-Expose-Headers", "Content-Type, Retry-After, Request-Id, X-FusionGate-Request-ID, X-FusionGate-Upstream-Protocol")
+	h.Set("Access-Control-Expose-Headers", "Content-Type, Retry-After, Request-Id, X-FusionGate-Request-ID, X-FusionGate-Upstream-Protocol, X-FusionGate-Lost-Contract")
 	h.Set("Access-Control-Max-Age", "86400")
 	h.Add("Vary", "Origin")
 	h.Add("Vary", "Access-Control-Request-Method")

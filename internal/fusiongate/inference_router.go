@@ -199,6 +199,14 @@ type inferenceRun struct {
 	capabilityReason string
 	lastCode         int
 	retryWait        time.Duration
+
+	// Bridge contract handling for this request. bridgeOpts is the active loss
+	// consent (caller header and/or adaptive second pass). bridgeOptsSet marks
+	// that bridgeOpts was initialised so an adaptive retry does not overwrite it.
+	bridgeOpts          bridgeOptions
+	bridgeOptsSet       bool
+	bridgeAdaptiveTried bool
+	lostContracts       []string
 }
 
 // noteSkip keeps the most informative reason a channel was passed over.
@@ -258,6 +266,10 @@ func (run *inferenceRun) failBeforeUpstream(w http.ResponseWriter, r *http.Reque
 // the channel is demonstrably unusable for this request, or every one of its
 // credentials has been isolated.
 func (run *inferenceRun) execute(w http.ResponseWriter, r *http.Request) {
+	if !run.bridgeOptsSet {
+		run.bridgeOpts = bridgeOptionsForRequest(r)
+		run.bridgeOptsSet = true
+	}
 	a := run.app
 	defer func() {
 		if run.last != nil {
@@ -337,8 +349,7 @@ func (run *inferenceRun) execute(w http.ResponseWriter, r *http.Request) {
 					}
 				}
 				if client, target, bridge := parseBridgeAdapter(inferenceAdapterID(candidate, run.path)); bridge {
-					opts := bridgeOptionsForRequest(r)
-					if err := validateBridgeRouteFor(client, target, run.raw, run.path, opts); err != nil {
+					if err := validateBridgeRouteFor(client, target, run.raw, run.path, run.bridgeOpts); err != nil {
 						run.lastErr = "capability_not_supported"
 						run.capabilityReason = bridgeRejectionReason(err)
 						run.noteSkip(fmt.Sprintf("provider=%d: %s", candidate.Provider.ID, run.capabilityReason))
@@ -563,6 +574,25 @@ func (run *inferenceRun) execute(w http.ResponseWriter, r *http.Request) {
 		stop = "attempt_limit"
 	} else if time.Now().After(deadline) {
 		stop = "failover_window_exceeded"
+	}
+	// Adaptive second pass: only after every channel refused under strict rules,
+	// and only for relaxable contracts. Preserving channels keep priority on the
+	// first pass; degradation never jumps ahead of a channel that can honour the
+	// request.
+	if !run.committed && run.lastErr == "capability_not_supported" && run.attempts == 0 &&
+		!run.bridgeAdaptiveTried &&
+		normalizeBridgeContractMode(run.settings.BridgeContractMode) == bridgeContractAdaptive {
+		adaptive := bridgeOptionsAdaptive(run.bridgeOpts)
+		if len(adaptive.allowedLosses) > len(run.bridgeOpts.allowedLosses) {
+			run.bridgeAdaptiveTried = true
+			run.bridgeOpts = adaptive
+			run.notes = nil
+			run.skippedAhead = false
+			run.capabilityReason = ""
+			run.lastErr = ""
+			run.execute(w, r)
+			return
+		}
 	}
 	run.finish(w, r, stop)
 }

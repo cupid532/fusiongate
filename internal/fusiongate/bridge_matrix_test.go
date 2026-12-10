@@ -126,13 +126,12 @@ func TestBridgeMatrixSummary(t *testing.T) {
 	}
 }
 
-// What a bridge must keep refusing: a structured-output contract and a
-// multi-choice request change what the client gets, not just how it is shaped, so
-// they are never dropped for it. The boundary is asserted here so a future
-// relaxation cannot quietly turn a contract into a silent drop.
+// What a bridge must keep refusing: a multi-choice request and hosted tools change
+// what the client gets. Structured output is accepted at the Chat client leg and
+// preserved when the target can express it; only targets without an equivalent
+// refuse the contract.
 func TestBridgeRefusesContractsItCannotHonour(t *testing.T) {
 	for _, tc := range []struct{ name, body, feature string }{
-		{"structured output", `{"model":"m","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}`, "response_format"},
 		{"several choices", `{"model":"m","messages":[{"role":"user","content":"hi"}],"n":3}`, "n"},
 		{"hosted search", `{"model":"m","messages":[{"role":"user","content":"hi"}],"tools":[{"type":"web_search"}]}`, "tools.web_search"},
 	} {
@@ -142,6 +141,16 @@ func TestBridgeRefusesContractsItCannotHonour(t *testing.T) {
 				t.Fatalf("expected a refusal naming %q, got %v", tc.feature, err)
 			}
 		})
+	}
+	structured := []byte(`{"model":"m","messages":[{"role":"user","content":"hi"}],"response_format":{"type":"json_object"}}`)
+	if err := validateBridgeCapabilities(wireChat, structured); err != nil {
+		t.Fatalf("Chat clients may send response_format: %v", err)
+	}
+	if err := validateBridgeRoute(wireChat, wireResponses, structured, "/v1/chat/completions"); err != nil {
+		t.Fatalf("Responses targets must preserve response_format: %v", err)
+	}
+	if err := validateBridgeRoute(wireChat, wireMessages, structured, "/v1/chat/completions"); err == nil || !strings.Contains(err.Error(), "response_format") {
+		t.Fatalf("Messages targets must refuse response_format, got %v", err)
 	}
 	// A single choice is not a contract: the field is simply dropped.
 	if err := validateBridgeCapabilities(wireChat, []byte(`{"model":"m","messages":[{"role":"user","content":"hi"}],"n":1}`)); err != nil {

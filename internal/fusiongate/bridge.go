@@ -623,7 +623,84 @@ func chatToResponsesBody(chat []byte, z resolvedRoute) ([]byte, error) {
 			body["max_output_tokens"] = value
 		}
 	}
+	if format := textFormatFromChatResponseFormat(source["response_format"]); format != nil {
+		text := asMap(body["text"])
+		if text == nil {
+			text = map[string]any{}
+		}
+		text["format"] = format
+		body["text"] = text
+	}
+	delete(body, "response_format")
 	return json.Marshal(body)
+}
+
+// textFormatFromChatResponseFormat maps a Chat Completions response_format onto
+// the Responses text.format object the upstream expects.
+func textFormatFromChatResponseFormat(value any) map[string]any {
+	format := asMap(value)
+	if format == nil {
+		return nil
+	}
+	switch asString(format["type"]) {
+	case "json_object":
+		return map[string]any{"type": "json_object"}
+	case "json_schema":
+		schema := asMap(format["json_schema"])
+		if schema == nil {
+			schema = format
+		}
+		out := map[string]any{
+			"type":   "json_schema",
+			"name":   firstNonEmpty(asString(schema["name"]), asString(format["name"]), "response"),
+			"schema": firstPresent(schema, "schema"),
+		}
+		if out["schema"] == nil {
+			return nil
+		}
+		if strict, ok := schema["strict"]; ok {
+			out["strict"] = strict
+		} else if strict, ok := format["strict"]; ok {
+			out["strict"] = strict
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+// chatResponseFormatFromTextFormat maps Responses text.format onto the Chat
+// Completions response_format shape.
+func chatResponseFormatFromTextFormat(value any) map[string]any {
+	format := asMap(value)
+	if format == nil {
+		return nil
+	}
+	switch asString(format["type"]) {
+	case "json_object":
+		return map[string]any{"type": "json_object"}
+	case "json_schema":
+		nested := asMap(format["json_schema"])
+		name := firstNonEmpty(asString(format["name"]), asString(nested["name"]), "response")
+		schema := firstPresent(format, "schema")
+		if schema == nil && nested != nil {
+			schema = nested["schema"]
+		}
+		if schema == nil {
+			return nil
+		}
+		payload := map[string]any{"name": name, "schema": schema}
+		if strict, ok := format["strict"]; ok {
+			payload["strict"] = strict
+		} else if nested != nil {
+			if strict, ok := nested["strict"]; ok {
+				payload["strict"] = strict
+			}
+		}
+		return map[string]any{"type": "json_schema", "json_schema": payload}
+	default:
+		return nil
+	}
 }
 
 func firstPresent(source map[string]any, keys ...string) any {
@@ -1642,7 +1719,10 @@ func (run *inferenceRun) bridgeAttempt(w http.ResponseWriter, r *http.Request, z
 	a := run.app
 	noop := func() {}
 	conversionStart := time.Now()
-	opts := bridgeOptionsForRequest(r)
+	opts := run.bridgeOpts
+	if !run.bridgeOptsSet {
+		opts = bridgeOptionsForRequest(r)
+	}
 	chat, stream, custom, err := bridgeClientToChatFor(client, run.raw, run.path, opts)
 	if err == nil {
 		var body []byte
@@ -1653,6 +1733,7 @@ func (run *inferenceRun) bridgeAttempt(w http.ResponseWriter, r *http.Request, z
 			// conversion had to leave behind, so an operator can see it in the
 			// console instead of attaching a capture proxy to a live client.
 			a.auditBridgeDrops(z, client, chat, opts)
+			run.noteLostContracts(chat, opts)
 			if d := diagnosticFor(r.Context()); d != nil {
 				d.conversion(time.Since(conversionStart))
 			}
@@ -1679,6 +1760,26 @@ func (run *inferenceRun) bridgeAttempt(w http.ResponseWriter, r *http.Request, z
 	a.auditBridgeRefusal(z, client, err)
 	failRequest(w, r, http.StatusBadRequest, "invalid_request", "request could not be converted for this channel: "+err.Error())
 	return attemptResult{Status: http.StatusBadRequest, Handled: true, Reason: "bridge_conversion_failed", Err: err}, noop
+}
+
+func (run *inferenceRun) noteLostContracts(chat map[string]any, opts bridgeOptions) {
+	if len(opts.allowedLosses) == 0 {
+		return
+	}
+	lost := make([]string, 0, len(opts.allowedLosses))
+	for _, field := range opts.lostContractFields() {
+		if chat[field] != nil {
+			lost = append(lost, field)
+		}
+	}
+	run.lostContracts = lost
+}
+
+func (run *inferenceRun) applyLostContractHeader(w http.ResponseWriter) {
+	if len(run.lostContracts) == 0 {
+		return
+	}
+	w.Header().Set(bridgeLostContractHeader, strings.Join(run.lostContracts, ","))
 }
 
 func (run *inferenceRun) writeBridged(w http.ResponseWriter, client string, chat io.Reader, z resolvedRoute, stream bool, custom map[string]bool) attemptResult {
@@ -1708,6 +1809,7 @@ func (run *inferenceRun) writeBridged(w http.ResponseWriter, client string, chat
 		}
 		w.Header().Set("Content-Type", "application/json")
 		w.Header().Set("X-FusionGate-Request-ID", run.gatewayID)
+		run.applyLostContractHeader(w)
 		w.Header().Del("Content-Length")
 		w.WriteHeader(http.StatusOK)
 		if _, err := w.Write(encoded); err != nil {
@@ -1715,6 +1817,7 @@ func (run *inferenceRun) writeBridged(w http.ResponseWriter, client string, chat
 		}
 		return attemptResult{Status: http.StatusOK, Handled: true}
 	}
+	run.applyLostContractHeader(w)
 	switch client {
 	case wireChat:
 		return writeChatStream(w, chat, run.gatewayID)

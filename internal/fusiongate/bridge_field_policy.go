@@ -2,6 +2,7 @@ package fusiongate
 
 import (
 	"net/http"
+	"sort"
 	"strings"
 )
 
@@ -133,10 +134,14 @@ var bridgeClientFieldPolicy = []bridgeFieldRule{
 	keep("generationConfig", wireGemini),
 	drop("toolConfig", wireGemini),
 
+	// Structured output arrives as Chat response_format. Responses and Chat
+	// targets can honour it (natively or via text.format); other targets refuse
+	// unless the caller consented to lose the contract.
+	keep("response_format", wireChat),
+
 	// Explicit refusals. A field absent from every accept rule would be refused
 	// anyway; naming the important ones states why, so the reason travels with
 	// the decision instead of living in a comment somewhere else.
-	refuse("response_format", "it is a structured-output contract a bridge cannot honour"),
 	refuse("previous_response_id", "it is conversation state a bridge cannot carry"),
 	refuse("conversation", "it is conversation state a bridge cannot carry"),
 	drop("context_management", wireMessages), // only no-op edits pass the value check
@@ -161,6 +166,11 @@ var bridgeChatFieldPolicy = []bridgeFieldRule{
 	keep("prompt_cache_key"), keep("parallel_tool_calls"),
 	keep("store", wireResponses),
 	drop("store", wireMessages),
+	// Chat response_format maps to Responses text.format; Messages and Gemini
+	// have no equivalent contract in this gateway, so they refuse (or drop when
+	// the caller accepted the loss).
+	keep("response_format", wireChat, wireResponses),
+	refuse("response_format", "it is a structured-output contract this target cannot honour", wireMessages, wireGemini),
 	drop("reasoning_effort"), drop("prompt_cache_options"), drop("prompt_cache_retention"),
 	drop("client_metadata"), drop("frequency_penalty"), drop("presence_penalty"), drop("seed"),
 	drop("user"), drop("logprobs"), drop("top_logprobs"), drop("metadata"), drop("service_tier"),
@@ -250,14 +260,23 @@ func droppableBridgeField(path string) bool {
 // that asked for JSON is worse than a 400 it can act on. But only the caller
 // knows whether *its* parser can live with a degraded answer, and a channel-wide
 // switch would make that decision for every client of the channel at once, so the
-// relaxation is requested per request. The list stays short on purpose: a field
-// belongs here only if losing it can be survived by the caller that asked to lose
-// it.
+// relaxation is requested per request (or by gateway adaptive mode after no
+// preserving channel remains). The list stays short on purpose: a field belongs
+// here only if losing it can be survived by the caller that asked to lose it.
 var bridgeRelaxableFields = map[string]bool{"response_format": true}
 
 // bridgeLossHeader names the fields a caller accepts losing. Its value is a
 // comma-separated list, and a field outside bridgeRelaxableFields is ignored.
 const bridgeLossHeader = "X-FusionGate-Accept-Lost-Contract"
+
+// bridgeLostContractHeader names the fields the gateway actually dropped when
+// serving a degraded answer (caller consent or adaptive mode).
+const bridgeLostContractHeader = "X-FusionGate-Lost-Contract"
+
+const (
+	bridgeContractStrict   = "strict"
+	bridgeContractAdaptive = "adaptive"
+)
 
 // bridgeOptions is what a caller has explicitly accepted losing.
 type bridgeOptions struct {
@@ -287,9 +306,37 @@ func bridgeOptionsForRequest(r *http.Request) bridgeOptions {
 	return bridgeOptions{allowedLosses: allowed}
 }
 
+// bridgeOptionsAdaptive returns options that accept every relaxable contract
+// loss. Used only after no channel could preserve the request under strict
+// rules, when the gateway is in adaptive mode.
+func bridgeOptionsAdaptive(base bridgeOptions) bridgeOptions {
+	allowed := map[string]bool{}
+	for field := range base.allowedLosses {
+		allowed[field] = true
+	}
+	for field := range bridgeRelaxableFields {
+		allowed[field] = true
+	}
+	return bridgeOptions{allowedLosses: allowed}
+}
+
 // acceptsLostField reports whether the caller accepted losing one field.
 func (o bridgeOptions) acceptsLostField(field string) bool {
 	return o.allowedLosses[field]
+}
+
+// lostContractFields returns the sorted names of accepted losses, for the
+// response header that documents a degraded answer.
+func (o bridgeOptions) lostContractFields() []string {
+	if len(o.allowedLosses) == 0 {
+		return nil
+	}
+	fields := make([]string, 0, len(o.allowedLosses))
+	for field := range o.allowedLosses {
+		fields = append(fields, field)
+	}
+	sort.Strings(fields)
+	return fields
 }
 
 // knownBridgeFieldNames is the vocabulary a rejection may print verbatim: every

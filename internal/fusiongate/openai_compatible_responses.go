@@ -62,7 +62,7 @@ func compatibleResponsesBodyFromRequest(raw []byte, upstreamModel string) ([]byt
 		}
 	}
 	if text := asMap(source["text"]); text != nil {
-		if format := asMap(text["format"]); format != nil {
+		if format := chatResponseFormatFromTextFormat(text["format"]); format != nil {
 			body["response_format"] = format
 		}
 	}

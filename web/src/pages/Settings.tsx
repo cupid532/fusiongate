@@ -68,7 +68,7 @@ const routingFields = [
   { key: "session_idle_days", label: "会话空闲保留（天）", hint: "1–365；任务静默超过该天数后不再保持渠道粘性" },
   { key: "session_max_days", label: "会话最长保留（天）", hint: "不小于空闲天数，最长 365" },
   { key: "session_capacity", label: "会话容量", hint: "1–1000000；保留的任务绑定数量上限" },
-] as const satisfies ReadonlyArray<{ key: keyof Omit<RoutingSettings, "strategy">; label: string; hint: string }>
+] as const satisfies ReadonlyArray<{ key: keyof Omit<RoutingSettings, "strategy" | "bridge_contract_mode">; label: string; hint: string }>
 
 const TAB_VALUES = new Set<string>(tabs.map((t) => t.value))
 
@@ -231,6 +231,27 @@ function RoutingTab() {
                   <p className="text-xs text-muted-foreground">{field.hint}</p>
                 </div>
               ))}
+              <div className="space-y-1.5 sm:col-span-2">
+                <Label htmlFor="routing-bridge-contract-mode">桥接合约模式</Label>
+                <select
+                  id="routing-bridge-contract-mode"
+                  name="bridge_contract_mode"
+                  className="flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                  value={active.bridge_contract_mode ?? "strict"}
+                  onChange={(event) => {
+                    setForm({
+                      ...active,
+                      bridge_contract_mode: event.target.value === "adaptive" ? "adaptive" : "strict",
+                    })
+                  }}
+                >
+                  <option value="strict">严格：无法保留的结构化输出合同直接拒绝</option>
+                  <option value="adaptive">自适应：优先保留合同；全部渠道无法保留时再降级并标注响应头</option>
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  Chat 的 response_format 会翻译到 Responses 的 text.format。仅当没有任何可保留渠道时，自适应模式才会丢掉可放宽合同，并返回 X-FusionGate-Lost-Contract。
+                </p>
+              </div>
             </div>
             <div className="flex items-center gap-3">
               <Button type="submit" disabled={!form || mutation.isPending}>保存路由参数</Button>
