@@ -110,8 +110,7 @@ export function AuthFiles() {
   const [importOpen, setImportOpen] = useState(false)
   const [oauthOpen, setOauthOpen] = useState(false)
   const [reauthProvider, setReauthProvider] = useState<Provider | null>(null)
-  const [modelPickerOpen, setModelPickerOpen] = useState(false)
-  const [modelPickerProvider, setModelPickerProvider] = useState<Provider | null>(null)
+  const [modelTargets, setModelTargets] = useState<Provider[]>([])
 
   // Health check & egress: track IDs for both single-row and batch
   const [healthCheckIds, setHealthCheckIds] = useState<number[]>([])
@@ -243,6 +242,10 @@ export function AuthFiles() {
     },
   })
 
+  if (modelTargets.length) {
+    return <ModelPicker providers={modelTargets} onBack={() => setModelTargets([])} />
+  }
+
   return (
     <div>
       {/* ---- Header + batch action bar ---- */}
@@ -262,7 +265,7 @@ export function AuthFiles() {
                 <PowerOff className="h-4 w-4" />
                 批量停用
               </Button>
-              <Button variant="outline" onClick={() => { setModelPickerProvider(oauth.find((p) => selected.has(p.id)) ?? null); setModelPickerOpen(true) }}>
+              <Button variant="outline" onClick={() => setModelTargets(oauth.filter((p) => selected.has(p.id)))}>
                 <ScanSearch className="h-4 w-4" />
                 模型设置（{selected.size}）
               </Button>
@@ -356,7 +359,7 @@ export function AuthFiles() {
         </div>
       ) : (
         <div className="space-y-6">
-          {/* ---- Codex section (unchanged) ---- */}
+          {/* ---- Codex section ---- */}
           {codexProviders.length > 0 && (
             <div>
               <div className="mb-3 flex items-center gap-2">
@@ -379,7 +382,7 @@ export function AuthFiles() {
                         }}
                       />
                     )}
-                    <CodexCard provider={p} />
+                    <CodexCard provider={p} onManageModels={() => setModelTargets([p])} />
                   </div>
                 ))}
               </div>
@@ -538,7 +541,7 @@ export function AuthFiles() {
                                 <Button
                                   variant="ghost"
                                   size="icon"
-                                  onClick={() => { setModelPickerProvider(p); setModelPickerOpen(true) }}
+                                  onClick={() => setModelTargets([p])}
                                   aria-label={`管理模型 ${p.name}`}
                                   title="识别并勾选模型"
                                 >
@@ -583,16 +586,6 @@ export function AuthFiles() {
       {/* ---- Dialogs ---- */}
       <AuthImportDialog open={importOpen} onOpenChange={setImportOpen} />
       {oauthOpen && <AuthOAuthDialog defaultPlatform={reauthProvider ? platformOf(reauthProvider) : undefined} providerID={reauthProvider?.type === "gemini_oauth" && reauthProvider.auth_account_id ? reauthProvider.id : undefined} onClose={() => { setOauthOpen(false); setReauthProvider(null) }} />}
-      {modelPickerProvider && (
-        <ModelPicker
-          open={modelPickerOpen}
-          onOpenChange={setModelPickerOpen}
-          providerId={modelPickerProvider.id}
-          providerName={modelPickerProvider.name}
-          providerIds={selected.size > 1 ? [...selected] : undefined}
-          mixedTypes={new Set(oauth.filter((p) => selected.has(p.id)).map((p) => p.type)).size > 1}
-        />
-      )}
       {healthOpen && healthCheckIds.length > 0 && (
         <HealthCheckDialog
           open={healthOpen}

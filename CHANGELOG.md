@@ -1,5 +1,11 @@
 # Changelog
 
+## V3.82
+
+- Open OAuth model settings inside Auth Files, with a direct Codex card action and separate single-account and batch targets.
+- Block replacement saves on failed or empty discovery, show retry and save errors, and support explicitly adding a single unlisted Codex model without replacing other routes.
+- Align Radix dialog and menu focus scopes to prevent recursive focus trapping when opening a confirmation from a channel menu.
+
 ## V3.81
 
 - Preserve Chat `response_format` across bridges to Responses by mapping it to `text.format`, so Codex and other Responses channels are no longer skipped for structured-output clients.

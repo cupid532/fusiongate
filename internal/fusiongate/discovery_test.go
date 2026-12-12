@@ -1137,3 +1137,46 @@ func TestRouteDiscoveryModelIDPrefersSyntheticAliasOverHost(t *testing.T) {
 		t.Fatalf("route identity = %q, want synthetic alias", got)
 	}
 }
+
+// Manual OAuth additions use the additive route API. The next full save must
+// preserve that route even when the upstream inventory still omits the model.
+func TestManualCodexRouteSurvivesSelection(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, http.StatusOK, map[string]any{"models": []any{map[string]string{"slug": "listed"}}})
+	}))
+	defer upstream.Close()
+	a, err := New(testConfig(t))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer a.Close()
+	ctx := context.Background()
+	credential := ProviderCredential{Version: 1, Kind: "oauth", Platform: "codex", Source: "sub2api", AccessToken: "fake", AccountID: "test", ExpiresAt: time.Now().UTC().Add(time.Hour).Format(time.RFC3339)}
+	id, _, err := a.saveOAuthProvider(ctx, "codex test", 1, credential, 0, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.db.Exec("UPDATE providers SET base_url=? WHERE id=?", upstream.URL, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err = a.applySelectedModels(ctx, id, []string{"listed"}); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	body := `{"provider_id":` + intString(id) + `,"public_name":"unlisted","upstream_model":"unlisted","enabled":true}`
+	a.routes(rec, httptest.NewRequest(http.MethodPost, "/api/admin/routes", strings.NewReader(body)), adminCtx{})
+	if rec.Code != http.StatusCreated {
+		t.Fatalf("add: %d %s", rec.Code, rec.Body.String())
+	}
+	discovery, err := a.discoverProviderModels(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(discovery.Models) != 2 || !discovery.Models[0].Existing || !discovery.Models[1].Existing || discovery.Models[1].ID != "unlisted" || !discovery.Models[1].Unavailable {
+		t.Fatalf("unexpected discovery: %#v", discovery.Models)
+	}
+	result, err := a.applySelectedModels(ctx, id, []string{"listed", "unlisted"})
+	if err != nil || result.Existing != 2 || result.Removed != 0 || result.Added != 0 {
+		t.Fatalf("save: %+v, %v", result, err)
+	}
+}

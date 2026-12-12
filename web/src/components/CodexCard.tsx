@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { motion } from "motion/react"
-import { RefreshCw, Ticket, Zap, Clock, AlertTriangle } from "lucide-react"
+import { ScanSearch, RefreshCw, Ticket, Zap, Clock, AlertTriangle } from "lucide-react"
 import { api } from "@/lib/api"
 import type { CodexAccountQuota, Provider } from "@/lib/types"
 import { cn, formatCost } from "@/lib/utils"
@@ -29,7 +29,7 @@ function formatDate(iso?: string) {
   return new Date(iso).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
 }
 
-export function CodexCard({ provider }: { provider: Provider }) {
+export function CodexCard({ provider, onManageModels }: { provider: Provider; onManageModels: () => void }) {
   const qc = useQueryClient()
   const confirm = useConfirm()
   const [expanded, setExpanded] = useState(false)
@@ -284,7 +284,7 @@ export function CodexCard({ provider }: { provider: Provider }) {
 
         {/* mt-auto anchors the footer to the bottom of the (now equal-height)
             card, so the 参与调用 switch and 刷新 line up across cards. */}
-        <div className="mt-auto flex items-center justify-between border-t pt-3">
+        <div className="mt-auto flex flex-wrap items-center justify-between gap-1 border-t pt-3">
           <label className="flex items-center gap-2 text-sm font-medium">
             <Switch
               checked={provider.enabled}
@@ -294,6 +294,10 @@ export function CodexCard({ provider }: { provider: Provider }) {
             />
             {provider.enabled ? "参与调用" : "已关闭"}
           </label>
+          <Button variant="outline" size="sm" onClick={onManageModels} aria-label={`管理模型 ${provider.name}`}>
+            <ScanSearch className="h-3.5 w-3.5" />
+            模型设置
+          </Button>
           <Button variant="ghost" size="sm" disabled={toggle.isPending} onClick={() => void refetch()}>
             <RefreshCw className={cn("h-3.5 w-3.5", isFetching && "animate-spin")} />
             刷新
