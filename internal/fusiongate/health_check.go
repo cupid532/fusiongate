@@ -258,7 +258,7 @@ func (h *HealthChecker) probeProviderMode(ctx context.Context, providerID int64,
 			return healthCheckResult{Status: "reachable", Mode: mode, LatencyMS: latency, ModelCount: len(models)}
 		}
 		if ctx.Err() != nil {
-			return healthCheckResult{Status: "timeout", Mode: mode, LatencyMS: latency, Error: "request timeout"}
+			return healthCheckResult{Status: "timeout", Mode: mode, LatencyMS: latency, Error: probeErrorMessage(p.IPPoolNodeID, "request timeout")}
 		}
 		var httpErr *discoveryHTTPError
 		if errors.As(discoveryErr, &httpErr) {
@@ -307,9 +307,9 @@ func (h *HealthChecker) probeProviderMode(ctx context.Context, providerID int64,
 	if err != nil {
 		latency := time.Since(start).Milliseconds()
 		if ctx.Err() != nil {
-			return healthCheckResult{Status: "timeout", Mode: mode, Model: probeModel, LatencyMS: latency, Error: "request timeout"}
+			return healthCheckResult{Status: "timeout", Mode: mode, Model: probeModel, LatencyMS: latency, Error: probeErrorMessage(p.IPPoolNodeID, "request timeout")}
 		}
-		return healthCheckResult{Status: "network_error", Mode: mode, Model: probeModel, LatencyMS: latency, Error: sanitizeError(err.Error())}
+		return healthCheckResult{Status: "network_error", Mode: mode, Model: probeModel, LatencyMS: latency, Error: sanitizeError(probeErrorMessage(p.IPPoolNodeID, safeDiscoveryError(err, p.Credential)))}
 	}
 	defer resp.Body.Close()
 
@@ -384,9 +384,9 @@ func (h *HealthChecker) probeRoute(ctx context.Context, target healthCheckTarget
 	if err != nil {
 		latency := time.Since(start).Milliseconds()
 		if ctx.Err() != nil {
-			return healthCheckResult{Status: "timeout", Mode: healthCheckModeGeneration, Model: target.UpstreamModel, LatencyMS: latency, Error: "request timeout"}
+			return healthCheckResult{Status: "timeout", Mode: healthCheckModeGeneration, Model: target.UpstreamModel, LatencyMS: latency, Error: probeErrorMessage(p.IPPoolNodeID, "request timeout")}
 		}
-		return healthCheckResult{Status: "network_error", Mode: healthCheckModeGeneration, Model: target.UpstreamModel, LatencyMS: latency, Error: sanitizeError(err.Error())}
+		return healthCheckResult{Status: "network_error", Mode: healthCheckModeGeneration, Model: target.UpstreamModel, LatencyMS: latency, Error: sanitizeError(probeErrorMessage(p.IPPoolNodeID, safeDiscoveryError(err, p.Credential)))}
 	}
 	defer resp.Body.Close()
 	body, readErr := io.ReadAll(io.LimitReader(resp.Body, 256<<10))

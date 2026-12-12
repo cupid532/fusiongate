@@ -61,7 +61,7 @@ it("prevents destructive replacement after failed and empty discovery, then retr
     .mockImplementationOnce(() => json({ models: [] }))
   const writes = await open(discover)
   click("模型设置（1）")
-  await screen.findByText("upstream offline")
+  await screen.findByText(/无法连接上游服务/)
   expect(screen.queryByText("保存模型设置")).toBeNull()
   click("重新识别")
   await screen.findByText(/没有识别到有效模型/)

@@ -107,3 +107,16 @@ describe("IP pool batch operations", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "停用" })).toBeNull())
   })
 })
+
+it("finds a failed node by its recorded ID and shows an actionable message", async () => {
+  vi.stubGlobal("fetch", vi.fn(async () => json([nodes[0], {
+    ...nodes[1], status: "unhealthy", last_error: "[node-2] socks connect tcp 127.0.0.1:22001: general SOCKS server failure",
+  }])))
+  render(<QueryClientProvider client={new QueryClient()}><ConfirmProvider><IPPool /></ConfirmProvider></QueryClientProvider>)
+  await screen.findByText("node-2")
+  fireEvent.change(screen.getByPlaceholderText("搜索节点"), { target: { value: "node-2" } })
+  expect(screen.queryByText("US-ORD")).toBeNull()
+  expect(screen.getByText("JP-TYO")).toBeTruthy()
+  expect(screen.getByText(/代理节点 node-2 未能建立连接/)).toBeTruthy()
+  expect(screen.queryByText(/22001/)).toBeNull()
+})

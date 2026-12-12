@@ -35,7 +35,7 @@ describe("draft model discovery", () => {
     vi.stubGlobal("fetch", vi.fn(async () => response({ error: { message: "No models API" } }, 404)))
     const view = renderHook(() => useModelSetup(true, connection))
     await act(async () => { await vi.advanceTimersByTimeAsync(701) })
-    expect(view.result.current.error).toContain("No models API")
+    expect(view.result.current.error).toContain("没有可用的模型列表接口")
     expect(view.result.current.ready).toBe(false)
     act(() => view.result.current.setManual("Vendor/Code"))
     expect(view.result.current.inventory[0]).toMatchObject({ model: "Vendor/Code", source: "manual" })

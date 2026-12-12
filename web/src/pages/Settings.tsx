@@ -1,3 +1,4 @@
+import { describeError } from "@/lib/error-messages"
 import { useCallback, useEffect, useState } from "react"
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { motion } from "motion/react"
@@ -286,7 +287,7 @@ function PricingTab() {
   const lastSync = data?.status?.pricing_last_sync
     ? new Date(data.status.pricing_last_sync).toLocaleString("zh-CN")
     : "—"
-  const lastError = data?.status?.pricing_last_error
+  const lastError = describeError(data?.status?.pricing_last_error)
 
   return (
     <div className="space-y-6">

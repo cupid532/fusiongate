@@ -630,7 +630,7 @@ func (a *App) testIPPoolNode(w http.ResponseWriter, r *http.Request, id int64) {
 		}
 	}
 	if err != nil {
-		status, message = "unhealthy", sanitizeError(err.Error())
+		status, message = "unhealthy", sanitizeError(probeErrorMessage(&id, err.Error()))
 	}
 	_, _ = a.db.Exec(`UPDATE ip_pool_nodes SET status=?,last_error=?,last_checked_at=?,last_latency_ms=?,exit_ip=?,updated_at=? WHERE id=?`, status, message, now(), latency, exitIP, now(), id)
 	if err != nil {

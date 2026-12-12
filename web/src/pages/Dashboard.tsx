@@ -1,3 +1,4 @@
+import { describeError } from "@/lib/error-messages"
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { TrafficPlot } from "@/components/TrafficPlot"
@@ -73,7 +74,7 @@ function attentionFor(providers: Provider[]): Attention[] {
     if (!provider.enabled || provider.archived) continue
     const state = providerStatus(provider)
     if (state.variant !== "danger" && state.variant !== "warning") continue
-    const detail = provider.health_check_error || provider.last_error || (state.label === "待配置模型" ? "还没有可调度的模型，请在渠道中勾选模型" : provider.consecutive_failures ? `连续失败 ${provider.consecutive_failures} 次` : "")
+    const detail = describeError(provider.health_check_error || provider.last_error) || (state.label === "待配置模型" ? "还没有可调度的模型，请在渠道中勾选模型" : provider.consecutive_failures ? `连续失败 ${provider.consecutive_failures} 次` : "")
     items.push({ id: provider.id, name: provider.name, label: state.label, detail, variant: state.variant })
   }
   return items.sort((a, b) => (a.variant === b.variant ? a.name.localeCompare(b.name) : a.variant === "danger" ? -1 : 1))

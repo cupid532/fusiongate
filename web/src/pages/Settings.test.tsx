@@ -170,6 +170,6 @@ describe("routing settings", () => {
     fireEvent.change(screen.getByLabelText("会话容量"), { target: { value: "0" } })
     fireEvent.click(screen.getByRole("button", { name: "保存路由参数" }))
     const alert = await screen.findByRole("alert")
-    expect(alert.textContent).toContain("session_capacity out of range")
+    expect(alert.textContent).toContain("会话容量超出允许范围")
   })
 })

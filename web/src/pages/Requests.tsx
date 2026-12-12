@@ -1,3 +1,4 @@
+import { describeRequestReason } from "@/lib/error-messages"
 import { Fragment, useEffect, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AnimatePresence, motion } from "motion/react"
@@ -140,7 +141,7 @@ function ErrorTypeBadge({ type }: { type: string }) {
   const cls = ERROR_TYPE_STYLE[type] ?? "bg-muted text-muted-foreground"
   return (
     <span className={cn("inline-block rounded px-1.5 py-0.5 text-[10px] font-medium", cls)}>
-      {type}
+      {describeRequestReason(type)}
     </span>
   )
 }
@@ -736,18 +737,18 @@ export function Requests() {
                                     <div><div className="text-muted-foreground">Client IP</div><div className="font-mono">{r.client_ip}</div></div>
                                     <div><div className="text-muted-foreground">访问秘钥</div><div>{r.api_key_name || "---"}{r.api_key_prefix && <span className="ml-1 font-mono text-muted-foreground">({r.api_key_prefix})</span>}</div></div>
                                     {!r.success && !r.running && r.error_type && (
-                                      <div><div className="text-muted-foreground">Error Type</div><div className="font-mono text-destructive">{r.error_type}</div></div>
+                                      <div><div className="text-muted-foreground">失败原因</div><div className="font-mono text-destructive" title={r.error_type}>{describeRequestReason(r.error_type)}</div></div>
                                     )}
                                     {r.retry_reason && (
-                                      <div><div className="text-muted-foreground">Retry Reason</div><div className="font-mono">{r.retry_reason}</div></div>
+                                      <div><div className="text-muted-foreground">重试原因</div><div className="font-mono" title={r.retry_reason}>{describeRequestReason(r.retry_reason)}</div></div>
                                     )}
                                     <div><div className="text-muted-foreground">Attempt</div><div className="font-mono">{r.attempt}</div></div>
                                     <div><div className="text-muted-foreground">Routing Strategy</div><div className="font-mono">{r.routing_strategy || "未知"}</div></div>
                                     <div><div className="text-muted-foreground">候选渠道数</div><div className="font-mono">{r.candidate_count ?? "未知"}</div></div>
-                                    <div className="md:col-span-2"><div className="text-muted-foreground">本页尝试序列（可能不完整）</div><ol className="mt-1 list-inside list-decimal space-y-0.5 font-mono">{(visibleAttempts.get(r.id) ?? []).map((attempt) => <li key={attempt.id}>{attemptLabel(attempt)}{attempt.retry_reason ? ` · ${attempt.retry_reason}` : ""}</li>)}</ol><div className="mt-1 text-muted-foreground">账本未提供完整尝试链；这里只列出当前已加载页面中的相关记录。</div></div>
-                                    <div><div className="text-muted-foreground">当前尝试</div><div className="font-mono">{attemptLabel(r)}{r.retry_reason ? ` · ${r.retry_reason}` : ""}</div></div>
+                                    <div className="md:col-span-2"><div className="text-muted-foreground">本页尝试序列（可能不完整）</div><ol className="mt-1 list-inside list-decimal space-y-0.5 font-mono">{(visibleAttempts.get(r.id) ?? []).map((attempt) => <li key={attempt.id}>{attemptLabel(attempt)}{attempt.retry_reason ? ` · ${describeRequestReason(attempt.retry_reason)}` : ""}</li>)}</ol><div className="mt-1 text-muted-foreground">账本未提供完整尝试链；这里只列出当前已加载页面中的相关记录。</div></div>
+                                    <div><div className="text-muted-foreground">当前尝试</div><div className="font-mono">{attemptLabel(r)}{r.retry_reason ? ` · ${describeRequestReason(r.retry_reason)}` : ""}</div></div>
                                     {(() => { const reasons = exclusionList(r.candidate_exclusions); return <div className="md:col-span-2"><div className="text-muted-foreground">候选排除原因</div>{reasons.length === 0 ? <div className="font-mono">未知</div> : <ul className="mt-1 list-inside list-disc space-y-0.5 font-mono">{reasons.map((reason, index) => <li key={`${r.id}-exclusion-${index}`}>{reason}</li>)}</ul>}</div> })()}
-                                    <div><div className="text-muted-foreground">停止原因</div><div className="font-mono">{r.stop_reason || "未知"}</div></div>
+                                    <div><div className="text-muted-foreground">停止原因</div><div className="font-mono" title={r.stop_reason}>{describeRequestReason(r.stop_reason || "未知")}</div></div>
                                     <div><div className="text-muted-foreground">Total Latency</div><div className="font-mono">{duration(r.latency_ms)}</div></div>
                                     <div><div className="text-muted-foreground">Input Tokens</div><div className="font-mono">{r.usage_reported ? formatTokens(r.input_tokens) : "未知"}</div></div>
                                     <div><div className="text-muted-foreground">Output Tokens</div><div className="font-mono">{r.usage_reported ? formatTokens(r.output_tokens) : "未知"}</div></div>

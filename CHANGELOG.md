@@ -1,5 +1,10 @@
 # Changelog
 
+## V3.93
+
+- Explain common console failures in Chinese with suggested next steps for model discovery, health checks, proxy connections and authentication.
+- Record the effective proxy node ID for failed probes and let administrators search for that ID in the IP pool. Keep per-key errors separate when a channel uses multiple exits.
+
 ## V3.92
 
 - Redesign the console, navigation, login, tables and controls in light and dark themes. Respect the system theme on first visit and keep explicit choices.

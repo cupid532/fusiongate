@@ -1,3 +1,4 @@
+import { describeError } from "@/lib/error-messages"
 import { useEffect, useMemo, useState } from "react"
 import { Archive, Trash2 } from "lucide-react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
@@ -144,7 +145,7 @@ function ProviderEditDialog({
       setForm(baseline)
       setSavedForm(baseline)
       setMethodChanged(false)
-      setNotice(discovery?.status === "failed" ? `渠道参数已保存，但模型识别失败：${discovery.error || "请前往模型管理重试"}` : "渠道参数已保存；Key 与模型配置分别保存。")
+      setNotice(discovery?.status === "failed" ? `渠道参数已保存，但模型识别失败：${describeError(discovery.error) || "请前往模型管理重试"}` : "渠道参数已保存；Key 与模型配置分别保存。")
     },
   })
 
@@ -229,7 +230,7 @@ function ProviderEditDialog({
             <ProviderManagementCard id="provider-balance" title="余额与成本" summary={active ? active.manual_balance_micros != null ? "已配置渠道余额 · 单 Key 成本倍率在 Key 卡片中设置" : "未配置手动余额 · 单 Key 倍率在 Key 卡片中设置" : "先创建渠道后解锁"} expanded={section === "balance"} onToggle={() => toggle("balance")}>
               {active ? <ProviderBalancePanel open={open && section === "balance"} providerId={active.id} providerName={active.name} /> : <p className="text-sm text-muted-foreground">请先创建渠道。</p>}
             </ProviderManagementCard>
-            <ProviderManagementCard id="provider-health" title="健康检查" summary={active ? `${form.health_check_enabled ? providerStatus(active).label : "检活已关闭"}${active.last_error ? ` · ${active.last_error}` : ""}` : "先创建渠道后解锁"} expanded={section === "health"} onToggle={() => toggle("health")}>
+            <ProviderManagementCard id="provider-health" title="健康检查" summary={active ? `${form.health_check_enabled ? providerStatus(active).label : "检活已关闭"}${active.last_error ? ` · ${describeError(active.last_error)}` : ""}` : "先创建渠道后解锁"} expanded={section === "health"} onToggle={() => toggle("health")}>
               {active ? <div className="space-y-4"><label className="flex items-center gap-2 text-sm"><Switch checked={form.health_check_enabled} onCheckedChange={(value) => set("health_check_enabled", value)} aria-label="允许渠道检活" />允许渠道检活</label><p className="text-xs text-muted-foreground">更改检活开关后，请保存渠道参数。</p><ProviderHealthPanel open={open && section === "health"} providerId={active.id} title={`模型检活 · ${active.name}`} /></div> : <p className="text-sm text-muted-foreground">请先创建渠道。</p>}
             </ProviderManagementCard>
             {active && <ProviderManagementCard id="provider-maintenance" title="维护" summary={active.archived ? "已归档 · 可恢复" : "归档或删除渠道"} expanded={section === "maintenance"} onToggle={() => toggle("maintenance")}>

@@ -343,7 +343,7 @@ describe("Requests routing diagnostics", () => {
     await screen.findByText("model-5")
     fireEvent.click(screen.getByText("model-5").closest("tr")!)
     expect(screen.getByText("priority_failover")).toBeTruthy()
-    expect(screen.getByText("channel_attempts_exhausted")).toBeTruthy()
+    expect(screen.getByText("已用完渠道重试次数")).toBeTruthy()
     expect(screen.getByText("provider=1: rate_limited")).toBeTruthy()
     expect(screen.getByText("provider=2 key=4: auth_expired")).toBeTruthy()
     // The raw JSON must not leak into the panel as one unreadable blob.

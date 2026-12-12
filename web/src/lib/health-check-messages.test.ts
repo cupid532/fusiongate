@@ -8,8 +8,8 @@ describe("describeHealthReason", () => {
     expect(describeHealthReason("API key is disabled")).toBe("Key 已停用")
   })
 
-  it("passes unknown text through instead of hiding it", () => {
-    expect(describeHealthReason("upstream said no")).toBe("upstream said no")
+  it("explains unrecognized failures without printing raw upstream text", () => {
+    expect(describeHealthReason("upstream said no")).toContain("查看服务日志")
     expect(describeHealthReason(undefined)).toBe("")
   })
 })
@@ -24,8 +24,8 @@ describe("describeHealthStartError", () => {
     expect(describeHealthStartError(new Error("the selected providers have no enabled models"))).toContain("模型管理")
   })
 
-  it("falls back to the raw message", () => {
-    expect(describeHealthStartError(new Error("boom"))).toBe("boom")
+  it("uses a plain-language fallback", () => {
+    expect(describeHealthStartError(new Error("boom"))).toContain("查看服务日志")
     expect(describeHealthStartError(null)).toBe("检活启动失败")
   })
 })

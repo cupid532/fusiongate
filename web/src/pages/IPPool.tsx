@@ -1,3 +1,4 @@
+import { describeError } from "@/lib/error-messages"
 import { useMemo, useRef, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Plus, Trash2, Plug, Settings2, Server, Wifi, WifiOff, Link2, Search, ListChecks } from "lucide-react"
@@ -54,7 +55,7 @@ export function IPPool() {
   const filtered = useMemo(() => {
     if (!q.trim()) return nodes
     const term = q.trim().toLowerCase()
-    return nodes.filter((n) => n.name.toLowerCase().includes(term) || (n.server && n.server.toLowerCase().includes(term)) || (n.exit_ip && n.exit_ip.toLowerCase().includes(term)))
+    return nodes.filter((n) => n.name.toLowerCase().includes(term) || `node-${n.id}`.includes(term) || (n.server && n.server.toLowerCase().includes(term)) || (n.exit_ip && n.exit_ip.toLowerCase().includes(term)))
   }, [nodes, q])
 
   const nodeCounts = useMemo(() => ({
@@ -257,7 +258,7 @@ export function IPPool() {
                           <input type="checkbox" aria-label={`选择 ${n.name}`} disabled={batchBusy} checked={selected.has(n.id)} onChange={(e) => { const next = new Set(selected); if (e.target.checked) next.add(n.id); else next.delete(n.id); setSelected(next) }} />
                         </td>
                       )}
-                      <td className="px-4 py-3 font-medium">{n.name}</td>
+                      <td className="px-4 py-3 font-medium">{n.name}<div className="text-xs font-normal text-muted-foreground">node-{n.id}</div></td>
                       <td className="px-4 py-3"><Badge variant="neutral">{n.protocol}</Badge></td>
                       <td className="px-4 py-3 text-xs text-muted-foreground">{n.server}</td>
                       <td className="px-4 py-3">
@@ -266,10 +267,11 @@ export function IPPool() {
                         ) : n.status === "config_error" ? (
                           <Badge variant="danger">配置错误</Badge>
                         ) : n.last_error ? (
-                          <Badge variant="danger" title={n.last_error}>错误</Badge>
+                          <Badge variant="danger">检测失败</Badge>
                         ) : (
                           <Badge variant="neutral">{n.status === "ready" ? "节点就绪" : n.status === "pending" ? "待检测" : "状态未知"}</Badge>
                         )}
+                        {n.last_error && n.status !== "healthy" && <p className="mt-1 max-w-60 whitespace-normal break-words text-xs text-destructive">{describeError(n.last_error)}</p>}
                       </td>
                       <td className="px-4 py-3 text-xs tabular-nums text-muted-foreground">
                         {n.last_latency_ms > 0 ? `${n.last_latency_ms}ms` : "—"}

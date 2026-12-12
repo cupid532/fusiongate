@@ -1,11 +1,11 @@
+import { describeError } from "@/lib/error-messages"
 /**
  * Human-readable Chinese for the manual health-check API.
  *
  * The backend speaks English in its status codes and reason strings (they are
  * stable identifiers as much as messages). The console used to print them
  * verbatim, so a failed check read as one line of English jargon. Everything
- * the operator can act on is translated here; anything unknown falls through
- * unchanged rather than being hidden.
+ * the operator can act on is translated here or by the shared error formatter.
  *
  * Keep the reason strings in sync with the constants in
  * internal/fusiongate/health_check_jobs.go.
@@ -58,17 +58,17 @@ const START_MESSAGES: Array<[RegExp, string]> = [
 export function describeHealthReason(reason: string | undefined): string {
   const text = (reason ?? "").trim()
   if (!text) return ""
-  return REASONS[text] ?? text
+  return Object.hasOwn(REASONS, text) ? REASONS[text] : describeError(text)
 }
 
 export function describeHealthStartError(error: unknown): string {
   const code = (error as { code?: string } | null)?.code
   if (code && START_ERRORS[code]) return START_ERRORS[code]
-  const message = error instanceof Error ? error.message : String(error ?? "")
+  const message = error instanceof Error && "rawMessage" in error ? String(error.rawMessage) : error instanceof Error ? error.message : String(error ?? "")
   for (const [pattern, text] of START_MESSAGES) {
     if (pattern.test(message)) return text
   }
-  return message || "检活启动失败"
+  return describeError(error instanceof Error ? error.message : message) || "检活启动失败"
 }
 
 const STATUS: Record<string, { label: string; tone: "success" | "danger" | "warning" | "neutral" }> = {

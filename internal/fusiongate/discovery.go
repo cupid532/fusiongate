@@ -511,6 +511,15 @@ func setDiscoveryAuth(req *http.Request, p discoveryProvider) error {
 	return nil
 }
 
+// Record the actual egress before errors are truncated or persisted. Local
+// SOCKS ports can be reassigned, so they cannot identify a past request.
+func probeErrorMessage(nodeID *int64, message string) string {
+	if nodeID == nil {
+		return message
+	}
+	return fmt.Sprintf("[node-%d] %s", *nodeID, message)
+}
+
 func safeDiscoveryError(err error, credential string) string {
 	message := err.Error()
 	for _, secret := range []string{credential, url.QueryEscape(credential)} {
@@ -745,7 +754,7 @@ func (a *App) fetchDiscoveredModels(ctx context.Context, p discoveryProvider) ([
 			}
 			resp, err := a.doProviderRequest(req, p.IPPoolNodeID)
 			if err != nil {
-				lastErr = fmt.Errorf("model discovery request failed: %s", safeDiscoveryError(err, p.Credential))
+				lastErr = fmt.Errorf("model discovery request failed: %s", probeErrorMessage(p.IPPoolNodeID, safeDiscoveryError(err, p.Credential)))
 				if page == 0 && endpointIndex+1 < len(urls) {
 					break
 				}

@@ -1180,3 +1180,20 @@ func TestManualCodexRouteSurvivesSelection(t *testing.T) {
 		t.Fatalf("save: %+v, %v", result, err)
 	}
 }
+
+func TestDiscoveryErrorIdentifiesEffectiveNodeWithoutLeakingCredential(t *testing.T) {
+	const secret = "secret-probe-token"
+	id := int64(42)
+	client := &http.Client{Transport: roundTripError{err: errors.New("socks connect tcp 127.0.0.1:22001: general SOCKS server failure " + secret)}}
+	a := &App{client: client, ipPool: &ipPoolManager{clients: map[int64]*http.Client{id: client}}}
+	for _, node := range []*int64{&id, nil} {
+		p := discoveryProvider{Type: "openai", BaseURL: "https://example.test/v1", Credential: secret, IPPoolNodeID: node}
+		_, err := a.fetchDiscoveredModels(context.Background(), p)
+		if err == nil || !strings.Contains(err.Error(), "general SOCKS server failure") || strings.Contains(err.Error(), secret) {
+			t.Fatalf("unexpected discovery error: %v", err)
+		}
+		if strings.Contains(sanitizeError(err.Error()), "[node-42]") != (node != nil) {
+			t.Fatalf("wrong egress for discovery: %v", err)
+		}
+	}
+}

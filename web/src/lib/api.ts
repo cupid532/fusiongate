@@ -1,3 +1,4 @@
+import { describeError } from "@/lib/error-messages"
 import { reportUnauthorized } from "@/lib/notify"
 
 let csrfToken: string | null = null
@@ -13,9 +14,11 @@ export function getCsrfToken(): string {
 export class ApiError extends Error {
   status: number
   code: string
+  rawMessage: string
 
   constructor(status: number, code: string, message: string) {
-    super(message)
+    super(describeError(message, code, status))
+    this.rawMessage = message
     this.name = "ApiError"
     this.status = status
     this.code = code
@@ -27,6 +30,16 @@ export function isAuthError(error: unknown): boolean {
   return error instanceof ApiError && (error.status === 401 || (error.status === 403 && error.code === "csrf_failed"))
 }
 
+// Keep TypeError for callers that must treat interrupted writes as uncertain.
+async function consoleFetch(path: string, options: RequestInit) {
+  try {
+    return await fetch(path, options)
+  } catch (error) {
+    if (error instanceof TypeError) throw new TypeError(describeError("Failed to fetch"), { cause: error })
+    throw error
+  }
+}
+
 export async function api<T = unknown>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers)
   const method = (options.method || "GET").toUpperCase()
@@ -36,7 +49,7 @@ export async function api<T = unknown>(path: string, options: RequestInit = {}):
   if (options.body != null && typeof options.body === "string") {
     headers.set("Content-Type", "application/json")
   }
-  const res = await fetch(path, { ...options, method, headers })
+  const res = await consoleFetch(path, { ...options, method, headers })
   const isJson = res.headers.get("content-type")?.includes("application/json")
   let data: unknown = null
   if (isJson) {
@@ -54,6 +67,13 @@ export async function api<T = unknown>(path: string, options: RequestInit = {}):
   if (!res.ok) {
     const err = (data as { error?: { message?: string; code?: string } })?.error
     const apiError = new ApiError(res.status, err?.code ?? "error", err?.message ?? res.statusText)
+    // A channel can use separate exits for different keys. Do not attribute
+    // all failures to the first node in the joined backend message.
+    const keys = (data as { keys?: { key_id: number; error?: string }[] })?.keys
+    if (apiError.code === "model_discovery_failed" && Array.isArray(keys) && keys.length > 1) {
+      const failures = keys.filter((key) => key.error)
+      if (failures.length) apiError.message = failures.map((key) => "密钥 #" + key.key_id + " " + describeError(key.error, apiError.code)).join("；")
+    }
     // Only a 401 or an explicit CSRF failure needs reauthentication. Other
     // 403s can reject an action while the administrator session remains valid.
     if (isAuthError(apiError)) reportUnauthorized()
@@ -119,7 +139,7 @@ export async function apiDownload(path: string, options: RequestInit, expected: 
   if (options.body != null && typeof options.body === "string") {
     headers.set("Content-Type", "application/json")
   }
-  const res = await fetch(path, { ...options, method, headers })
+  const res = await consoleFetch(path, { ...options, method, headers })
   if (!res.ok) {
     let message = res.statusText
     let code = "error"

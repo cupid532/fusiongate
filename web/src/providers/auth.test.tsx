@@ -74,7 +74,7 @@ describe("action-level authorization errors", () => {
 
     fireEvent.click(screen.getByText("修改密码"))
 
-    expect((await screen.findByRole("alert")).textContent).toBe("current password is incorrect")
+    expect((await screen.findByRole("alert")).textContent).toBe("当前密码不正确，请重新输入")
     expect(screen.getByTestId("state").textContent).toBe("in")
     expect(getCsrfToken()).toBe("t")
     expect(client.getQueryData(["revealed-key"])).toBe("cached-test-value")
