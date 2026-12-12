@@ -2,34 +2,18 @@
 <html lang="zh-CN">
   <head>
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/src/gate.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="fusiongate-version" content="{{FUSIONGATE_VERSION}}" />
     <meta name="color-scheme" content="light dark" />
     <title>FusionGate Console</title>
     <script>
-      /*
-        Pre-paint theme resolution. Deliberately inline, deliberately not a
-        module, and deliberately ahead of the stylesheet.
-
-        The theme class is applied by React in providers/theme.tsx, which only
-        runs once the bundle has parsed. Until then <html> carried no class, so
-        :root — the light palette — painted first and every dark-theme load
-        flashed a light viewport before flipping. This resolves the
-        same value from the same localStorage key synchronously, before the
-        first paint, so there is nothing to flip.
-
-        Keep this in sync with providers/theme.tsx (key: fusiongate-theme).
-        Wrapped in try/catch because localStorage throws outright in some
-        privacy modes, and a broken <head> script would take the page with it.
-      */
+      // Resolve the stored or system theme before the first paint.
       ;(function () {
-        try {
-          var stored = localStorage.getItem("fusiongate-theme")
-          document.documentElement.classList.toggle("dark", stored !== "light")
-        } catch (e) {
-          document.documentElement.classList.add("dark")
-        }
+        var stored
+        try { stored = localStorage.getItem("fusiongate-theme") } catch {}
+        document.documentElement.classList.toggle("dark",
+          stored === "dark" || (stored !== "light" && window.matchMedia?.("(prefers-color-scheme: dark)").matches))
       })()
     </script>
     <script type="module" src="/src/main.tsx"></script>

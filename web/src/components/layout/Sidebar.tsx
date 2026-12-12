@@ -1,4 +1,4 @@
-import { motion } from "motion/react"
+import gate from "@/gate.svg"
 import { useEffect, useState } from "react"
 import {
   LayoutDashboard,
@@ -11,7 +11,7 @@ import {
   Coins,
   ScrollText,
   Settings2,
-  Octagon,
+  PanelLeft,
   X,
   Sun,
   Moon,
@@ -127,89 +127,46 @@ export function Sidebar({
         aria-hidden={drawerHidden || undefined}
         {...(drawerHidden ? { inert: true } : {})}
         className={cn(
-          "console-sidebar fixed inset-y-0 left-0 z-40 flex w-[232px] flex-col border-r bg-sidebar px-3 py-4 text-sidebar-foreground transition-transform duration-200 md:translate-x-0",
+          "console-sidebar fixed inset-y-0 left-0 z-40 flex w-[214px] flex-col px-3 transition-transform duration-150 md:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
-        <div className="mb-3 flex h-10 items-center gap-2.5 px-2">
-          <div className="brand-mark grid h-8 w-8 place-items-center">
-            <Octagon className="h-4 w-4" />
-          </div>
-          <div className="leading-tight">
-            <div className="text-[15px] font-semibold tracking-tight">FusionGate</div>
-            <div className="text-[10px] text-sidebar-foreground/50">AI 网关控制台</div>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="关闭导航"
-            className="ml-auto grid h-8 w-8 place-items-center rounded-md text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-sidebar-foreground md:hidden"
-          >
-            <X className="h-4 w-4" />
+        <div className="rail-head">
+          <a className="wordmark" href="#dashboard" onClick={onClose}>
+            <img src={gate} width="30" height="30" alt="" />
+            FusionGate
+          </a>
+          <button type="button" onClick={onClose} aria-label="关闭导航" className="ml-auto p-1 md:hidden">
+            <X size={18} />
           </button>
         </div>
-
         {onSearch && (
-          <button
-            type="button"
-            onClick={onSearch}
-            className="mb-3 flex h-9 items-center gap-2 rounded-lg border border-sidebar-border bg-sidebar-accent/30 px-2.5 text-xs text-sidebar-foreground/55 transition-colors hover:border-sidebar-ring/40 hover:text-sidebar-foreground"
-          >
-            <Search className="h-3.5 w-3.5" />
-            <span>搜索页面或操作</span>
-            <kbd className="ml-auto rounded border border-sidebar-border px-1.5 font-sans text-[10px] text-sidebar-foreground/50">{isMac ? "⌘K" : "Ctrl K"}</kbd>
+          <button type="button" onClick={onSearch} className="rail-search">
+            <Search size={15} />
+            <span>快速查找</span>
+            <kbd>{isMac ? "⌘ K" : "Ctrl K"}</kbd>
           </button>
         )}
-
-        <nav className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto" aria-label="主导航">
+        <nav className="rail-nav" aria-label="主导航">
           {navSections.map((section) => (
-            <div key={section.title || "home"} className="flex flex-col gap-0.5">
-              {section.title && (
-                <div className="px-2.5 pb-1 pt-1 text-[11px] font-medium text-sidebar-foreground/45">{section.title}</div>
-              )}
-              {section.items.map((item) => {
-                const active = item.page === page
-                return (
-                  <button
-                    type="button"
-                    key={item.page}
-                    onClick={() => onNavigate(item.page)}
-                    aria-current={active ? "page" : undefined}
-                    title={item.hint}
-                    className={cn(
-                      "group relative flex h-9 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors",
-                      active
-                        ? "font-medium text-sidebar-foreground"
-                        : "text-sidebar-foreground/65 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground",
-                    )}
-                  >
-                    {active && (
-                      <motion.span
-                        layoutId="nav-active"
-                        className="nav-active absolute inset-0 rounded-lg"
-                        transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                      />
-                    )}
-                    <item.icon className={cn("relative z-10 h-4 w-4", active ? "text-primary" : "text-sidebar-foreground/50 group-hover:text-sidebar-foreground/80")} />
-                    <span className="relative z-10">{item.label}</span>
-                  </button>
-                )
-              })}
+            <div key={section.title || "home"}>
+              {section.title && <div className="rail-group">{section.title}</div>}
+              {section.items.map((item) => (
+                <button type="button" key={item.page} onClick={() => onNavigate(item.page)}
+                  aria-current={item.page === page ? "page" : undefined} title={item.hint}>
+                  <item.icon size={17} strokeWidth={1.65} />
+                  {item.label}
+                </button>
+              ))}
             </div>
           ))}
         </nav>
-
-        <div className="mt-3 flex items-center gap-2 border-t border-sidebar-border px-2 pt-3">
-          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" aria-hidden="true" />
-          <span className="min-w-0 truncate text-[11px] text-sidebar-foreground/55" title={`FusionGate ${versionLabel}`}>已登录 · FusionGate {versionLabel}</span>
-          <button
-            type="button"
-            onClick={toggle}
-            aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
-            title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
-            className="ml-auto grid h-7 w-7 place-items-center rounded-md text-sidebar-foreground/50 transition-colors hover:bg-sidebar-accent hover:text-sidebar-foreground"
-          >
-            {theme === "dark" ? <Sun className="h-3.5 w-3.5" /> : <Moon className="h-3.5 w-3.5" />}
+        <div className="rail-foot">
+          <PanelLeft size={15} />
+          <span>{versionLabel}</span>
+          <button type="button" onClick={toggle} aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
+            title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}>
+            {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>
         </div>
       </aside>

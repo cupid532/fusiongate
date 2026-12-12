@@ -92,3 +92,27 @@ it("requires an explicit action for a mixed-platform sync", async () => {
   expect(discover).not.toHaveBeenCalled()
   expect(writes).toEqual([])
 })
+
+it("searches all credentials and keeps hidden batch targets explicit", async () => {
+  await open(listed, "grok_oauth")
+  const search = screen.getByLabelText("搜索名称或账号")
+  fireEvent.change(search, { target: { value: "two" } })
+  expect(screen.queryByRole("checkbox", { name: "选择 One" })).toBeNull()
+  expect(screen.getByText(/其中 1 个不在当前筛选结果中/)).toBeTruthy()
+  fireEvent.change(search, { target: { value: " one " } })
+  expect(screen.getByRole("button", { name: "管理模型 One" })).toBeTruthy()
+  expect(screen.queryByText("Two")).toBeNull()
+})
+
+it("changes only matching models without removing hidden routes", async () => {
+  const writes = await open()
+  click("模型设置（1）")
+  const search = await screen.findByLabelText("搜索模型")
+  fireEvent.change(search, { target: { value: "NEXT" } })
+  expect(screen.queryByText("base")).toBeNull()
+  click("启用匹配项")
+  expect(screen.getByText(/待启用 1 个，待关闭 0 个/)).toBeTruthy()
+  click("保存模型设置")
+  await screen.findByText(/已保存/)
+  expect(writes).toEqual([["/api/admin/providers/1/models", "PUT", { models: ["base", "next"] }]])
+})

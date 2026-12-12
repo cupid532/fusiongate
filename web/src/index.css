@@ -1,85 +1,84 @@
 @import "tailwindcss";
 @import "tw-animate-css";
-@import "./cosmic.css";
+@import "./console.css";
 
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /*
-    Declaring color-scheme is what makes the browser render its *own* UI to
-    match the theme: <select> popups, number-input spinners, scrollbars, focus
-    rings and native dialogs. Without it every one of those stayed light inside
-    the dark console — most visibly the channel and time-range dropdowns on the
-    渠道 / 请求账本 pages.
-  */
   color-scheme: light;
-  --background: #edf3f8;
-  --foreground: #142c40;
-  --card: #ffffff;
-  --card-foreground: #142c40;
-  --popover: #ffffff;
-  --popover-foreground: #142c40;
-  --primary: #166786;
-  --primary-foreground: #ffffff;
-  --secondary: #e3edf4;
-  --secondary-foreground: #25465e;
-  --muted: #e6eef5;
-  --muted-foreground: #576e80;
-  --accent: #d8eaf4;
-  --accent-foreground: #142c40;
-  --destructive: #b63b45;
-  --destructive-foreground: #ffffff;
-  --border: #cadce8;
-  --input: #bdcfdd;
-  --ring: #166786;
-  --chart-1: #338aff;
-  --chart-2: #168ba8;
-  --chart-3: #7b75df;
-  --chart-4: #478c78;
-  --chart-5: #b58434;
-  --sidebar: #f6faff;
-  --sidebar-foreground: #203b50;
-  --sidebar-primary: #166786;
-  --sidebar-primary-foreground: #164b66;
-  --sidebar-accent: #e3edf4;
-  --sidebar-accent-foreground: #142c40;
-  --sidebar-border: #cadce8;
-  --sidebar-ring: #166786;
-  --radius: 0.625rem;
+  --background: #f5f5f2;
+  --foreground: #202224;
+  --card: #fff;
+  --card-foreground: #202224;
+  --popover: #fff;
+  --popover-foreground: #202224;
+  --primary: #ac3b0a;
+  --primary-foreground: #fff;
+  --secondary: #e8e9e5;
+  --secondary-foreground: #303334;
+  --muted: #eeefec;
+  --muted-foreground: #646968;
+  --accent: #ebedea;
+  --accent-foreground: #1b1d1e;
+  --destructive: #b42838;
+  --destructive-foreground: #fff;
+  --border: #dedfda;
+  --input: #d1d3cf;
+  --ring: #dc5319;
+  --chart-1: #e4581d;
+  --chart-2: #157764;
+  --chart-3: #586c90;
+  --chart-4: #92714e;
+  --chart-5: #988b44;
+  --sidebar: #202224;
+  --sidebar-foreground: #f4f5f5;
+  --sidebar-primary: #ff753c;
+  --sidebar-primary-foreground: #1b1c1f;
+  --sidebar-accent: #323537;
+  --sidebar-accent-foreground: #fff;
+  --sidebar-border: #3a3d40;
+  --sidebar-ring: #ff8049;
+  --radius: 0.375rem;
+  --positive: #16735a;
+  --caution: #975b07;
+  --trace: #e4581d;
 }
-
 .dark {
   color-scheme: dark;
-  --background: #050c16;
-  --foreground: #edf6ff;
-  --card: #0b1726;
-  --card-foreground: #edf6ff;
-  --popover: #0e1e30;
-  --popover-foreground: #edf6ff;
-  --primary: #a4f6ff;
-  --primary-foreground: #082035;
-  --secondary: #12273a;
-  --secondary-foreground: #c2ddeb;
-  --muted: #112235;
-  --muted-foreground: #9bb2c6;
-  --accent: #17354b;
-  --accent-foreground: #e1f8ff;
-  --destructive: #ff8e98;
-  --destructive-foreground: #290d17;
-  --border: #233b50;
-  --input: #304c63;
-  --ring: #a4f6ff;
-  --sidebar: #07101c;
-  --sidebar-foreground: #e0eef8;
-  --sidebar-primary: #a4f6ff;
-  --sidebar-primary-foreground: #c1f9ff;
-  --sidebar-accent: #12273a;
-  --sidebar-accent-foreground: #edf6ff;
-  --sidebar-border: #1b3043;
-  --sidebar-ring: #a4f6ff;
+  --background: #161819;
+  --foreground: #f1f1ee;
+  --card: #1e2022;
+  --card-foreground: #f1f1ee;
+  --popover: #25282a;
+  --popover-foreground: #f1f1ee;
+  --primary: #ff8954;
+  --primary-foreground: #28170d;
+  --secondary: #303335;
+  --secondary-foreground: #ebece9;
+  --muted: #2a2d2f;
+  --muted-foreground: #a3a8a9;
+  --accent: #303436;
+  --accent-foreground: #f1f1ee;
+  --destructive: #ff878c;
+  --destructive-foreground: #310f12;
+  --border: #35383a;
+  --input: #44494b;
+  --ring: #ff9563;
+  --chart-1: #ff8046;
+  --chart-2: #61c6a8;
+  --chart-3: #92addb;
+  --chart-4: #c7a778;
+  --chart-5: #cec673;
+  --sidebar: #111314;
+  --sidebar-border: #303335;
+  --positive: #6bd2ac;
+  --caution: #f8bb60;
+  --trace: #ff8046;
 }
 
 @theme inline {
+  --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Arial, "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+  --font-mono: "SFMono-Regular", "Cascadia Mono", "Liberation Mono", Menlo, Consolas, monospace;
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);

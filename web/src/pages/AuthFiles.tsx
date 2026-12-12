@@ -131,20 +131,15 @@ export function AuthFiles() {
     queryFn: () => api<Provider[]>("/api/admin/providers"),
   })
 
-  const oauth = providers.filter((p) => p.auth_kind === "oauth")
+  const oauth = useMemo(() => providers.filter((p) => p.auth_kind === "oauth"), [providers])
 
-  // Split codex vs non-codex
-  const codexProviders = useMemo(() => oauth.filter((p) => platformOf(p) === "codex"), [oauth])
-  const nonCodexProviders = useMemo(() => oauth.filter((p) => platformOf(p) !== "codex"), [oauth])
-
-  // Search-filtered non-codex providers (used for tab counts)
   const searched = useMemo(() => {
-    if (!searchQ) return nonCodexProviders
-    const q = searchQ.toLowerCase()
-    return nonCodexProviders.filter(
+    if (!searchQ.trim()) return oauth
+    const q = searchQ.trim().toLowerCase()
+    return oauth.filter(
       (p) => p.name.toLowerCase().includes(q) || (p.auth_email || "").toLowerCase().includes(q),
     )
-  }, [nonCodexProviders, searchQ])
+  }, [oauth, searchQ])
 
   // Tab counts from search-filtered list
   const counts = useMemo(
@@ -167,12 +162,16 @@ export function AuthFiles() {
     return searched
   }, [searched, filterTab])
 
+  const codexProviders = filtered.filter((p) => platformOf(p) === "codex")
+  const hiddenCount = selected.size - filtered.filter((p) => selected.has(p.id)).length
+
   // Group filtered non-codex providers by platform
   const nonCodexGroups = useMemo(() => {
     const order = ["grok", "claude", "gemini"]
     const map = new Map<string, Provider[]>()
     for (const p of filtered) {
       const key = platformOf(p)
+      if (key === "codex") continue
       const list = map.get(key) ?? []
       list.push(p)
       map.set(key, list)
@@ -249,12 +248,12 @@ export function AuthFiles() {
   return (
     <div>
       {/* ---- Header + batch action bar ---- */}
-      <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-5 flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-end lg:justify-between">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">认证文件</h1>
-          <p className="mt-1 text-sm text-muted-foreground">管理 Codex / Claude / Grok / Gemini 的 OAuth 凭据。</p>
+          <p className="mt-1 text-sm text-muted-foreground">管理授权账号、调用配额与可用模型。</p>
         </div>
-        <div className="flex flex-wrap gap-2">
+        <div className="flex max-w-full flex-wrap gap-2">
           {multiSelect && selected.size > 0 && (
             <>
               <Button variant="outline" onClick={() => batchToggle.mutate({ ids: [...selected], action: "enable" })}>
@@ -359,6 +358,33 @@ export function AuthFiles() {
         </div>
       ) : (
         <div className="space-y-6">
+          <div className="space-y-3">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+              <div className="relative">
+                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={searchQ}
+                  onChange={(e) => setSearchQ(e.target.value)}
+                  aria-label="搜索名称或账号" placeholder="搜索名称或账号"
+                  className="h-9 w-full sm:w-60 pl-8 text-xs"
+                />
+              </div>
+              <SegmentedTabs<FilterTab>
+                tabs={[
+                  { value: "all", label: "全部", count: counts.all },
+                  { value: "enabled", label: "启用", count: counts.enabled },
+                  { value: "disabled", label: "禁用", count: counts.disabled },
+                  { value: "unhealthy", label: "检活失败", count: counts.unhealthy },
+                  { value: "expiring", label: "到期提醒", count: counts.expiring },
+                ]}
+                value={filterTab}
+                onChange={setFilterTab}
+              />
+            </div>
+            {multiSelect && hiddenCount > 0 && (
+              <p role="status" className="text-sm text-primary">已选 {selected.size} 个认证，其中 {hiddenCount} 个不在当前筛选结果中。批量操作将包含这些认证。</p>
+            )}
+          </div>
           {/* ---- Codex section ---- */}
           {codexProviders.length > 0 && (
             <div>
@@ -366,13 +392,13 @@ export function AuthFiles() {
                 <h2 className="text-base font-semibold">{platformLabels.codex}</h2>
                 <Badge variant="neutral">{codexProviders.length} 个</Badge>
               </div>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              <div className="credential-grid">
                 {codexProviders.map((p) => (
-                  <div key={p.id} className="relative">
+                  <div key={p.id} className="credential-cell relative">
                     {multiSelect && (
                       <input
                         type="checkbox"
-                        className="absolute left-3 top-3 z-10 h-4 w-4"
+                        className="absolute left-5 top-6 z-10 h-4 w-4"
                         aria-label={`选择 ${p.name}`}
                         checked={selected.has(p.id)}
                         onChange={(e) => {
@@ -389,35 +415,9 @@ export function AuthFiles() {
             </div>
           )}
 
-          {/* ---- Search + Filter bar (non-codex) ---- */}
-          {nonCodexProviders.length > 0 && (
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <div className="relative">
-                <Search className="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input
-                  value={searchQ}
-                  onChange={(e) => setSearchQ(e.target.value)}
-                  placeholder="搜索名称或账号"
-                  className="h-8 w-52 pl-8 text-xs"
-                />
-              </div>
-              <SegmentedTabs<FilterTab>
-                tabs={[
-                  { value: "all", label: "全部", count: counts.all },
-                  { value: "enabled", label: "启用", count: counts.enabled },
-                  { value: "disabled", label: "禁用", count: counts.disabled },
-                  { value: "unhealthy", label: "不健康", count: counts.unhealthy },
-                  { value: "expiring", label: "过期", count: counts.expiring },
-                ]}
-                value={filterTab}
-                onChange={setFilterTab}
-              />
-            </div>
-          )}
-
           {/* ---- Non-codex platform group tables ---- */}
           <div ref={animateRef} className="space-y-4">
-            {nonCodexGroups.length === 0 && nonCodexProviders.length > 0 && (
+            {filtered.length === 0 && (
               <div className="rounded-xl border border-dashed p-8 text-center text-sm text-muted-foreground">
                 没有符合筛选条件的认证文件
               </div>
@@ -431,8 +431,8 @@ export function AuthFiles() {
                   </CardTitle>
                 </CardHeader>
                 <CardContent className="p-0">
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-sm">
+                  <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={`${platformLabels[g.platform] ?? g.platform} 认证列表`}>
+                    <table className="w-full whitespace-nowrap text-sm">
                       <thead>
                         <tr className="border-b text-left text-xs text-muted-foreground">
                           {multiSelect && (
@@ -500,8 +500,8 @@ export function AuthFiles() {
                             </td>
                             <td className="whitespace-nowrap px-4 py-3 text-xs">
                               {p.auth_expires_at
-                                ? new Date(p.auth_expires_at) < new Date(Date.now() + 86_400_000)
-                                  ? <Badge variant="danger">即将过期</Badge>
+                                ? isExpiredOrExpiring(p)
+                                  ? <Badge variant="danger">{Date.parse(p.auth_expires_at) < Date.now() ? "已过期" : "即将过期"}</Badge>
                                   : <span className="text-muted-foreground">{new Date(p.auth_expires_at).toLocaleDateString()}</span>
                                 : <span className="text-muted-foreground">—</span>}
                             </td>

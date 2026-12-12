@@ -176,7 +176,7 @@ export function Providers() {
         <div className="ml-auto flex gap-1"><Button size="sm" variant={sorting ? "default" : "outline"} disabled={busy} onClick={() => { setSorting(!sorting); setOrder("position") }}><GripVertical className="h-4 w-4" />{sorting ? "完成排序" : "调整顺序"}</Button><Button size="sm" variant="ghost" disabled={busy || providersQuery.isFetching} onClick={() => void refreshProviderViews(client)} aria-label="刷新渠道"><RefreshCw className={cn("h-4 w-4", providersQuery.isFetching && "animate-spin")} /></Button></div>
       </div>
       {(nodesQuery.isError || groupsQuery.isError) && <QueryError title="部分筛选数据读取失败" error={nodesQuery.error || groupsQuery.error} onRetry={() => { void nodesQuery.refetch(); void groupsQuery.refetch() }} className="m-3 p-3" />}
-      {selectedCount > 0 && <div className="sticky top-0 z-20 flex flex-wrap items-center gap-2 border-b bg-background/95 p-3 shadow-sm backdrop-blur" aria-label="渠道批量操作">
+      {selectedCount > 0 && <div className="lg:sticky lg:top-[54px] z-10 flex flex-wrap items-center gap-2 border-b bg-card p-3" aria-label="渠道批量操作">
         <span className="text-xs font-medium">已选 {selectedCount}{hiddenSelection > 0 ? " · " + hiddenSelection + " 项不在当前筛选结果" : ""}</span>
         <Button size="sm" variant="outline" disabled={busy || batchUncertain || selectedCount > 200} onClick={() => setEgressIds(selectedProviders.map((provider) => provider.id))}><Network className="h-4 w-4" />指定出口</Button>
         <Button size="sm" variant="outline" disabled={busy} onClick={() => setBatchEdit({ action: "priority", providers: selectedProviders })}>设置优先级</Button>

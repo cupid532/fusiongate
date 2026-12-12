@@ -1,5 +1,4 @@
 import { lazy, Suspense, useCallback, useEffect, useState } from "react"
-import { AnimatePresence, motion } from "motion/react"
 import { useQueryClient } from "@tanstack/react-query"
 import { useAuth } from "./providers/auth"
 import { useTheme } from "./providers/theme"
@@ -111,24 +110,6 @@ function pageContent(page: Page) {
   }
 }
 
-function NavProgress({ page }: { page: string }) {
-  const [visible, setVisible] = useState(false)
-  useEffect(() => {
-    setVisible(true)
-    const t = setTimeout(() => setVisible(false), 500)
-    return () => clearTimeout(t)
-  }, [page])
-  if (!visible) return null
-  return (
-    <motion.div
-      className="fixed left-0 right-0 top-0 z-[60] h-[2px] origin-left bg-primary"
-      initial={{ scaleX: 0, opacity: 1 }}
-      animate={{ scaleX: 1, opacity: 0 }}
-      transition={{ scaleX: { duration: 0.45, ease: [0.16, 1, 0.3, 1] }, opacity: { duration: 0.2, delay: 0.35 } }}
-    />
-  )
-}
-
 export default function App() {
   const { loading, authenticated, logout } = useAuth()
   const { theme, toggle } = useTheme()
@@ -144,6 +125,10 @@ export default function App() {
     window.addEventListener("hashchange", onHash)
     return () => window.removeEventListener("hashchange", onHash)
   }, [])
+
+  useEffect(() => {
+    document.scrollingElement?.scrollTo?.(0, 0)
+  }, [page])
 
   // Normalise a bad hash in the address bar so a reload doesn't land on it
   // again and the URL matches what is actually on screen.
@@ -176,13 +161,19 @@ export default function App() {
   // so one keypress does not dismiss both the dialog and the drawer.
   useEffect(() => {
     if (!sidebarOpen) return
+    const desktop = window.matchMedia?.("(min-width: 768px)")
+    const closeOnDesktop = () => { if (desktop?.matches) setSidebarOpen(false) }
+    desktop?.addEventListener?.("change", closeOnDesktop)
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return
       if (document.querySelector('[role="dialog"][data-state="open"], [data-radix-dialog-content]')) return
       setSidebarOpen(false)
     }
     window.addEventListener("keydown", onKey)
-    return () => window.removeEventListener("keydown", onKey)
+    return () => {
+      window.removeEventListener("keydown", onKey)
+      desktop?.removeEventListener?.("change", closeOnDesktop)
+    }
   }, [sidebarOpen])
 
   // ⌘K / Ctrl+K opens the command palette from anywhere in the console.
@@ -210,21 +201,11 @@ export default function App() {
   return (
     <div className="console-shell min-h-screen">
       <a className="skip-to-content" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus() }}>跳到正文</a>
-      <NavProgress page={page} />
       <Sidebar page={page} onNavigate={navigate} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onSearch={() => setPaletteOpen(true)} />
-      <div className="md:ml-[232px]" {...(sidebarOpen ? { inert: true } : {})}>
+      <div className="md:ml-[214px]" {...(sidebarOpen ? { inert: true } : {})}>
         <Topbar page={page} onMenu={() => setSidebarOpen(true)} onSearch={() => setPaletteOpen(true)} onRefresh={doRefresh} onLogout={doLogout} refreshing={refreshing} lastRefresh={lastRefresh} />
         <main id="main-content" tabIndex={-1} className="console-content mx-auto max-w-[1600px] px-4 py-6 pb-16 sm:px-6 md:px-8">
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={page}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1, transition: { duration: 0.18 } }}
-              exit={{ opacity: 0, transition: { duration: 0.1 } }}
-            >
-              <Suspense fallback={<PageFallback />}>{pageContent(page)}</Suspense>
-            </motion.div>
-          </AnimatePresence>
+          <Suspense fallback={<PageFallback />}>{pageContent(page)}</Suspense>
         </main>
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onNavigate={navigate} theme={theme} onToggleTheme={toggle} onRefresh={doRefresh} onLogout={doLogout} />

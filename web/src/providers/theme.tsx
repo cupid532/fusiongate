@@ -26,12 +26,12 @@ function storedTheme(): Theme | null {
 }
 
 function getInitialTheme(): Theme {
-  if (typeof window === "undefined") return "dark"
+  if (typeof window === "undefined") return "light"
   // The inline script in index.html has already resolved this and put the class
   // on <html> before first paint. Read it back rather than recomputing, so the
   // two can never disagree.
   if (document.documentElement.classList.contains("dark")) return "dark"
-  return storedTheme() ?? "dark"
+  return storedTheme() ?? (window.matchMedia?.("(prefers-color-scheme: dark)").matches ? "dark" : "light")
 }
 
 // The provider and hook intentionally share this module; the warning is about
@@ -39,8 +39,16 @@ function getInitialTheme(): Theme {
 // oxlint-disable-next-line react/only-export-components
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(getInitialTheme)
-  // The orbital console defaults to dark. Preserve explicit user choices.
+  // Only follow system changes until the operator has made an explicit choice.
   const [explicit, setExplicit] = useState<boolean>(() => storedTheme() != null)
+
+  useEffect(() => {
+    if (explicit || !window.matchMedia) return
+    const media = window.matchMedia("(prefers-color-scheme: dark)")
+    const sync = () => setTheme(media.matches ? "dark" : "light")
+    media.addEventListener?.("change", sync)
+    return () => media.removeEventListener?.("change", sync)
+  }, [explicit])
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", theme === "dark")

@@ -1,5 +1,11 @@
 # Changelog
 
+## V3.92
+
+- Redesign the console, navigation, login, tables and controls in light and dark themes. Respect the system theme on first visit and keep explicit choices.
+- Add an interactive traffic chart, channel status breakdown and model usage ranking with 7, 30 and 90 day ranges on the dashboard.
+- Unify credential search and filtering across platforms, streamline quota cards and add filtering to model settings.
+
 ## V3.82
 
 - Open OAuth model settings inside Auth Files, with a direct Codex card action and separate single-account and batch targets.

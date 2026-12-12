@@ -13,10 +13,10 @@ afterEach(() => {
   document.documentElement.classList.remove("dark")
 })
 
-it("defaults the orbital console to dark without persisting an implicit preference", () => {
+it("uses a light fallback without persisting an implicit preference", () => {
   render(<ThemeProvider><Probe /></ThemeProvider>)
-  expect(screen.getByRole("button").textContent).toBe("dark")
-  expect(document.documentElement.classList.contains("dark")).toBe(true)
+  expect(screen.getByRole("button").textContent).toBe("light")
+  expect(document.documentElement.classList.contains("dark")).toBe(false)
   expect(localStorage.getItem("fusiongate-theme")).toBeNull()
 })
 

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { motion } from "motion/react"
+import { usePageParams } from "@/lib/navigation"
 import { Coins, Boxes, KeyRound, Server, Activity, BarChart3, Flame, RefreshCw, Shield, Zap, TrendingUp, Clock } from "lucide-react"
 import { api } from "@/lib/api"
 import { QueryError } from "@/components/ui/query-error"
@@ -25,10 +25,11 @@ type Tab = "overview" | "trends" | "models" | "keys" | "providers" | "heatmap"
 
 type HeatmapMetric = "total_tokens" | "input_tokens" | "output_tokens" | "cached_tokens" | "cost_micros"
 
-const inputStyles = "h-9 rounded-md border border-input bg-transparent px-2 text-sm"
+const inputStyles = "h-9 max-w-full rounded-md border border-input bg-card px-2 text-[13px]"
 
 export function Usage() {
-  const [days, setDays] = useState(30)
+  const paramsOnLoad = usePageParams()
+  const [days, setDays] = useState(() => ranges.find((r) => r.d === Number(paramsOnLoad.get("days")))?.d ?? 30)
   const [apiKeyId, setApiKeyId] = useState("")
   const [providerId, setProviderId] = useState("")
   const [model, setModel] = useState("")
@@ -104,7 +105,7 @@ export function Usage() {
 
   return (
     <div>
-      <div className="mb-5 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="mb-5 flex flex-col gap-4">
         <div>
           <h1 className="text-2xl font-bold tracking-tight">用量与费用</h1>
           <p className="mt-1 text-sm text-muted-foreground">按时间、模型、密钥与渠道多维分析 Token 用量与估算费用。</p>
@@ -119,9 +120,9 @@ export function Usage() {
             {keys.map((k) => (<option key={k.id} value={k.id}>{k.name}</option>))}
           </select>
           <input aria-label="按模型筛选用量" value={model} onChange={(e) => setModel(e.target.value)} placeholder="模型名（可选）" className={cn(inputStyles, "px-3")} />
-          <div className="flex gap-1.5">
+          <div className="periods flex-wrap bg-card">
             {ranges.map((r) => (
-              <button key={r.d} onClick={() => setDays(r.d)} className={cn("rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors", days === r.d ? "border-primary bg-primary/10 text-primary" : "text-muted-foreground hover:text-foreground")}>
+              <button key={r.d} onClick={() => setDays(r.d)} aria-pressed={days === r.d}>
                 {r.label}
               </button>
             ))}
@@ -153,7 +154,7 @@ export function Usage() {
           {/* ===== 总览 ===== */}
           {tab === "overview" && (
             <>
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+              <div className="usage-totals">
                 {stats.map((s) => <StatCard key={s.label} {...s} />)}
               </div>
 
@@ -167,19 +168,23 @@ export function Usage() {
               <Card>
                 <CardHeader>
                   <CardTitle className="text-base">每日 Token 趋势</CardTitle>
-                  <CardDescription>按日聚合的输入 / 缓存 / 输出 Token 堆叠。</CardDescription>
+                  <CardDescription><span className="flex flex-wrap gap-4">
+                    <span><i className="mr-1 inline-block size-2 bg-chart-3" />未缓存输入</span>
+                    <span><i className="mr-1 inline-block size-2 bg-chart-2" />缓存输入</span>
+                    <span><i className="mr-1 inline-block size-2 bg-chart-1" />输出</span>
+                  </span></CardDescription>
                 </CardHeader>
                 <CardContent>
-                  <div className="flex h-48 items-end gap-1">
+                  <div className="flex h-48 items-end" style={{ gap: data.series.length > 90 ? 0 : data.series.length > 30 ? 1 : 4 }}>
                     {data.series.map((s, i) => {
                       const total = Math.max(1, s.input_tokens + s.output_tokens)
                       const h = Math.max(2, (total / maxTokens) * 100)
                       const uncachedInput = Math.max(0, s.input_tokens - s.cached_tokens)
                       return (
                         <div key={i} className="flex h-full flex-1 flex-col justify-end gap-px" title={`${s.date}\n输入 ${formatTokens(s.input_tokens)} · 缓存 ${formatTokens(s.cached_tokens)} · 输出 ${formatTokens(s.output_tokens)}`}>
-                          <motion.div className="w-full bg-orange-400" initial={{ height: 0 }} animate={{ height: `${(s.output_tokens / total) * h}%` }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} />
-                          <motion.div className="w-full bg-violet-400" initial={{ height: 0 }} animate={{ height: `${(s.cached_tokens / total) * h}%` }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} />
-                          <motion.div className="w-full bg-blue-400" initial={{ height: 0 }} animate={{ height: `${(uncachedInput / total) * h}%` }} transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }} />
+                          <div className="w-full bg-chart-1" style={{ height: `${(s.output_tokens / total) * h}%` }} />
+                          <div className="w-full bg-chart-2" style={{ height: `${(s.cached_tokens / total) * h}%` }} />
+                          <div className="w-full bg-chart-3" style={{ height: `${(uncachedInput / total) * h}%` }} />
                         </div>
                       )
                     })}
@@ -200,16 +205,16 @@ export function Usage() {
               <CardHeader><CardTitle className="text-base">趋势分析</CardTitle><CardDescription>输入 / 输出 / 缓存 Token 逐日变化。</CardDescription></CardHeader>
               <CardContent className="space-y-6">
                 {[
-                  { key: "input_tokens" as const, label: "输入", color: "from-blue-500 to-blue-400" },
-                  { key: "output_tokens" as const, label: "输出", color: "from-orange-500 to-orange-400" },
-                  { key: "cached_tokens" as const, label: "缓存", color: "from-violet-500 to-violet-400" },
+                  { key: "input_tokens" as const, label: "输入", color: "bg-chart-3" },
+                  { key: "output_tokens" as const, label: "输出", color: "bg-chart-1" },
+                  { key: "cached_tokens" as const, label: "缓存", color: "bg-chart-2" },
                 ].map((m) => {
                   const max = Math.max(1, ...data.series.map((s) => s[m.key]))
                   return (
                     <div key={m.key}>
                       <div className="mb-2 flex items-center justify-between text-sm"><span className="font-medium">{m.label}</span><span className="text-xs text-muted-foreground">{formatTokens(data.totals[m.key])}</span></div>
-                      <div className="flex h-20 items-end gap-1">
-                        {data.series.map((s, i) => (<motion.div key={i} className={cn("flex-1 rounded-t bg-gradient-to-t", m.color)} initial={{ height: 0 }} animate={{ height: `${Math.max(2, (s[m.key] / max) * 100)}%` }} transition={{ duration: 0.35 }} title={`${s.date}: ${formatTokens(s[m.key])}`} />))}
+                      <div className="flex h-20 items-end" style={{ gap: data.series.length > 90 ? 0 : data.series.length > 30 ? 1 : 4 }}>
+                        {data.series.map((s, i) => (<div key={i} className={cn("min-w-0 flex-1", m.color)} style={{ height: `${s[m.key] > 0 ? Math.max(1, (s[m.key] / max) * 100) : 0}%` }} title={`${s.date}: ${formatTokens(s[m.key])}`} />))}
                       </div>
                     </div>
                   )
@@ -351,8 +356,8 @@ function RequestHealthCard({ totals }: { totals: TokenUsageMetrics }) {
   const abnormal = reqs - totals.successful_requests
 
   const segments = [
-    { value: totals.successful_requests, color: "var(--color-primary)", label: "成功" },
-    { value: abnormal, color: "var(--color-destructive)", label: "服务失败" },
+    { value: totals.successful_requests, color: "var(--positive)", label: "成功" },
+    { value: abnormal, color: "var(--destructive)", label: "服务失败" },
   ]
 
   return (
@@ -455,7 +460,7 @@ function CostEfficiencyCard({ totals }: { totals: TokenUsageMetrics }) {
       </CardHeader>
       <CardContent>
         {tab === "cost" && (
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div>
               <div className="text-xs text-muted-foreground">实际费用</div>
               <div className="mt-1 text-2xl font-bold tabular-nums text-amber-600">{formatCost(totals.cost_micros)}</div>
@@ -490,7 +495,7 @@ function CostEfficiencyCard({ totals }: { totals: TokenUsageMetrics }) {
           )
         )}
         {tab === "cache" && (
-          <div className="grid grid-cols-3 gap-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-3">
             <div>
               <div className="text-xs text-muted-foreground">缓存 Token</div>
               <div className="mt-1 text-2xl font-bold tabular-nums text-violet-600">{formatTokens(totals.cached_tokens)}</div>
@@ -574,7 +579,7 @@ function RankPanel({ tab, data, onSelectModel }: { tab: "models" | "keys" | "pro
                     </div>
                   </div>
                   <div className="mt-2 h-1.5 rounded-full bg-muted">
-                    <div className="h-1.5 rounded-full bg-gradient-to-r from-primary/60 to-primary" style={{ width: `${pct}%` }} />
+                    <div className="h-1.5 rounded-full bg-primary" style={{ width: `${pct}%` }} />
                   </div>
                 </button>
               )

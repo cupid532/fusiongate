@@ -1,7 +1,7 @@
-import { useMemo } from "react"
+import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { motion } from "motion/react"
-import { Server, Boxes, KeyRound, Activity, AlertTriangle, Coins, CheckCircle2, ChevronRight, Plus, CircleDashed } from "lucide-react"
+import { TrafficPlot } from "@/components/TrafficPlot"
+import { ArrowUpRight, ArrowRight, CheckCircle2, ChevronRight, Plus, Terminal } from "lucide-react"
 import { api } from "@/lib/api"
 import { providerStatus } from "@/lib/provider-management"
 import { formatCost, formatTokens, cn } from "@/lib/utils"
@@ -12,53 +12,55 @@ import { CopyButton } from "@/components/ui/copy-button"
 import { QueryError } from "@/components/ui/query-error"
 import type { DashboardData, Provider, TokenUsageResponse } from "@/lib/types"
 
-const statItems: {
-  key: keyof DashboardData
-  label: string
-  icon: typeof Server
-  format?: (n: number) => string
-  target: string
-  tone?: (value: number) => string
-}[] = [
-  { key: "today_requests", label: "今日请求", icon: Activity, target: "requests", format: (n) => n.toLocaleString() },
-  { key: "failures_24h", label: "24h 失败", icon: AlertTriangle, target: "requests?status=failed&range=24h", tone: (n) => (n > 0 ? "text-destructive" : "text-emerald-600 dark:text-emerald-400") },
-  { key: "providers", label: "启用渠道", icon: Server, target: "providers" },
-  { key: "models", label: "公开模型", icon: Boxes, target: "routes" },
-  { key: "keys", label: "活跃密钥", icon: KeyRound, target: "keys" },
-  { key: "cost_micros", label: "近一年估算费用", icon: Coins, format: formatCost, target: "usage" },
-]
+const statItems = [
+  { key: "today_requests", label: "今日请求", target: "requests" },
+  { key: "failures_24h", label: "近 24 小时失败", target: "requests?status=failed&range=24h" },
+  { key: "providers", label: "启用渠道", target: "providers" },
+  { key: "models", label: "公开模型", target: "routes" },
+  { key: "keys", label: "活跃密钥", target: "keys" },
+] as const
 
 function go(target: string) {
   location.hash = target
 }
 
-function TrendChart({ series }: { series: { date: string; requests: number }[] }) {
-  const max = Math.max(...series.map((d) => d.requests), 1)
-  const total = series.reduce((sum, d) => sum + d.requests, 0)
+function HealthSummary({ providers }: { providers: Provider[] }) {
+  const active = providers.filter((p) => p.enabled && !p.archived)
+  const bands = [
+    { key: "success", label: "健康", color: "var(--positive)" },
+    { key: "warning", label: "需关注", color: "var(--caution)" },
+    { key: "danger", label: "失败", color: "var(--destructive)" },
+    { key: "neutral", label: "未检活", color: "var(--muted-foreground)" },
+  ].map((band) => ({ ...band, count: active.filter((p) => providerStatus(p).variant === band.key).length }))
+  const attention = attentionFor(active)
+  if (!active.length) return <div className="plot-empty"><a href="#providers?new=1">暂无启用渠道，前往添加 →</a></div>
   return (
-    <div>
-      <div className="mb-3 flex items-baseline gap-2">
-        <span className="text-2xl font-semibold tabular-nums">{total.toLocaleString()}</span>
-        <span className="text-xs text-muted-foreground">次请求 · 近 {series.length} 天</span>
+    <div className="health-body">
+      <div className="health-caption"><strong>{bands[0].count}</strong><span>/ {active.length} 个渠道健康</span></div>
+      <div className="channel-meter" aria-hidden="true">
+        {bands.map((b) => b.count > 0 && <span key={b.key} style={{ flex: b.count, backgroundColor: b.color }} />)}
       </div>
-      <div className="flex h-28 items-end gap-1.5" role="img" aria-label={`近 ${series.length} 天请求趋势`}>
-        {series.map((d) => (
-          <div key={d.date} className="group flex h-full flex-1 flex-col items-center justify-end gap-1">
-            <span className="text-[10px] tabular-nums text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100">{d.requests}</span>
-            <motion.div
-              className="w-full rounded-t-[3px] bg-primary/70 group-hover:bg-primary"
-              initial={{ height: 0 }}
-              animate={{ height: `${Math.max((d.requests / max) * 100, d.requests ? 4 : 1.5)}%` }}
-              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              title={`${d.date}: ${d.requests} 次请求`}
-            />
-          </div>
+      <div className="health-legend">
+        {bands.map((b) => (
+          <span key={b.key}><i style={{ backgroundColor: b.color }} />{b.label}<b>{b.count}</b></span>
         ))}
       </div>
-      <div className="mt-1.5 flex justify-between text-[10px] tabular-nums text-muted-foreground">
-        <span>{series[0]?.date.slice(5)}</span>
-        <span>{series[series.length - 1]?.date.slice(5)}</span>
-      </div>
+      {attention.length ? (
+        <ul className="health-list">
+          {attention.map((item) => (
+            <li key={item.id}>
+              <a href={`#providers?provider=${item.id}`}>
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-medium">{item.name}</div>
+                  {item.detail && <div className="truncate text-xs text-muted-foreground" title={item.detail}>{item.detail}</div>}
+                </div>
+                <Badge variant={item.variant}>{item.label}</Badge>
+                <ChevronRight size={13} />
+              </a>
+            </li>
+          ))}
+        </ul>
+      ) : <p className="health-note">{bands[3].count ? "部分渠道尚未检活，可前往渠道页查看。" : "当前启用的渠道均无已知异常。"}</p>}
     </div>
   )
 }
@@ -90,26 +92,18 @@ export function Dashboard() {
     staleTime: 30_000,
     refetchInterval: 60_000,
   })
-  const { data: trend } = useQuery({
-    queryKey: ["dashboard-trend"],
-    queryFn: () => api<TokenUsageResponse>("/api/admin/token-usage?days=7"),
+  const [days, setDays] = useState(30)
+  const { data: trend, isError: trendFailed, error: trendError, refetch: retryTrend } = useQuery({
+    queryKey: ["dashboard-trend", days],
+    queryFn: ({ signal }) => api<TokenUsageResponse>(`/api/admin/token-usage?days=${days}`, { signal }),
     staleTime: 60_000,
+    refetchInterval: 60_000,
   })
 
-  const health = useMemo(() => {
-    const active = providers.filter((p) => p.enabled && !p.archived)
-    const counts = { total: active.length, healthy: 0, warning: 0, danger: 0, unknown: 0 }
-    for (const p of active) {
-      const variant = providerStatus(p).variant
-      if (variant === "success") counts.healthy++
-      else if (variant === "warning") counts.warning++
-      else if (variant === "danger") counts.danger++
-      else counts.unknown++
-    }
-    return counts
-  }, [providers])
-  const attention = useMemo(() => attentionFor(providers), [providers])
-
+  const leaders = useMemo(() => [...(trend?.by_models ?? [])]
+    .filter((m) => m.requests > 0)
+    .sort((a, b) => b.total_tokens - a.total_tokens)
+    .slice(0, 5), [trend])
   const baseUrl = `${location.origin}/v1`
   const curl = `curl ${baseUrl}/chat/completions \\\n  -H "Authorization: Bearer $FUSIONGATE_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '{"model":"<模型名>","messages":[{"role":"user","content":"hi"}]}'`
 
@@ -119,8 +113,8 @@ export function Dashboard() {
     return (
       <div>
         <div className="mb-6"><div className="h-7 w-40 animate-pulse rounded-md bg-muted/60" /><div className="mt-2 h-4 w-64 animate-pulse rounded-md bg-muted/40" /></div>
-        <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-          {Array.from({ length: 6 }).map((_, i) => <div key={i} className="h-[92px] animate-pulse rounded-xl border bg-card" />)}
+        <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, i) => <div key={i} className="h-[92px] animate-pulse rounded-xl border bg-card" />)}
         </div>
       </div>
     )
@@ -134,11 +128,11 @@ export function Dashboard() {
   const setupDone = steps.every((step) => step.done)
 
   return (
-    <div className="space-y-5">
+    <div className="overview">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">概览</h1>
-          <p className="mt-1 text-sm text-muted-foreground">网关运行状态与需要处理的问题，每 30 秒自动更新。</p>
+          <h1 className="text-2xl font-semibold tracking-tight">网关概览</h1>
+          <p className="mt-1 text-sm text-muted-foreground">今日请求按 UTC 统计，概览指标每 30 秒更新。</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => go("requests")}>请求账本</Button>
@@ -167,123 +161,92 @@ export function Dashboard() {
         </Card>
       )}
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
-        {statItems.map((item) => {
-          const value = data[item.key] as number
-          return (
-            <button
-              key={item.key}
-              type="button"
-              onClick={() => go(item.target)}
-              aria-label={`查看${item.label}`}
-              className="metric-card group rounded-xl border border-border/70 bg-card p-4 text-left transition-colors hover:border-primary/40"
-            >
-              <span className="flex items-center justify-between text-xs text-muted-foreground">
-                {item.label}
-                <item.icon className="h-4 w-4 opacity-60 transition-opacity group-hover:opacity-100" />
-              </span>
-              <span className={cn("mt-2 block text-2xl font-semibold tracking-tight tabular-nums", item.tone?.(value))}>
-                {item.format ? item.format(value) : value.toLocaleString()}
-              </span>
-            </button>
-          )
-        })}
+      <div className="key-figures">
+        {statItems.map((item) => (
+          <a key={item.key} href={`#${item.target}`} aria-label={`查看${item.label}`}>
+            <span>{item.label}<ArrowUpRight size={14} strokeWidth={1.6} /></span>
+            <strong className={item.key === "failures_24h" && data.failures_24h > 0 ? "text-destructive" : ""}>
+              {data[item.key].toLocaleString()}
+            </strong>
+          </a>
+        ))}
       </div>
 
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-        <Card>
-          <CardHeader className="flex-row items-center justify-between space-y-0 pb-3">
-            <div>
-              <CardTitle className="text-base">需要关注</CardTitle>
-              <CardDescription className="mt-1">启用中但检活失败、熔断、不稳定或未配置模型的渠道。</CardDescription>
+      <div className="overview-grid">
+        <section className="sheet">
+          <div className="sheet-head">
+            <h2>流量趋势 <small>UTC</small></h2>
+            <div className="periods" role="group" aria-label="趋势与排行时段">
+              {[7, 30, 90].map((range) => (
+                <button key={range} aria-pressed={days === range} onClick={() => setDays(range)}>{range} 天</button>
+              ))}
             </div>
-            {attention.length > 0 && <Badge variant={attention.some((a) => a.variant === "danger") ? "danger" : "warning"}>{attention.length} 项</Badge>}
-          </CardHeader>
-          <CardContent>
-            {providersFailed ? <QueryError title="渠道状态暂不可用" error={providersError} onRetry={() => void retryProviders()} /> : providersPending ? <p role="status" className="text-sm text-muted-foreground">正在读取渠道状态…</p> : health.total === 0 ? (
-              <div className="flex flex-col items-center gap-3 rounded-lg border border-dashed py-8 text-center">
-                <CircleDashed className="h-6 w-6 text-muted-foreground" />
-                <div className="text-sm text-muted-foreground">还没有启用的渠道</div>
-                <Button size="sm" onClick={() => go("providers?new=1")}><Plus />添加渠道</Button>
-              </div>
-            ) : attention.length === 0 ? (
-              <div className="flex items-center gap-3 rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-4">
-                <CheckCircle2 className="h-5 w-5 shrink-0 text-emerald-500" />
-                <div>
-                  <div className="text-sm font-medium">{health.unknown ? `已知异常 0 项，${health.unknown} 个渠道状态待确认` : `${health.healthy} 个渠道状态正常`}</div>
-                  <div className="text-xs text-muted-foreground">{health.unknown ? `${health.unknown} 个渠道尚未检活。` : "最近检活与真实请求均未发现异常。"}</div>
-                </div>
-              </div>
-            ) : (
-              <ul className="divide-y rounded-lg border">
-                {attention.slice(0, 6).map((item) => (
-                  <li key={item.id}>
-                    <a href={`#providers?provider=${item.id}`} className="flex items-center gap-3 px-3 py-2.5 transition-colors hover:bg-muted/40">
-                      <span className={cn("h-2 w-2 shrink-0 rounded-full", item.variant === "danger" ? "bg-destructive" : "bg-amber-500")} />
-                      <span className="min-w-0 flex-1">
-                        <span className="flex items-center gap-2 text-sm font-medium">{item.name}<Badge variant={item.variant}>{item.label}</Badge></span>
-                        {item.detail && <span className="mt-0.5 block truncate text-xs text-muted-foreground" title={item.detail}>{item.detail}</span>}
-                      </span>
-                      <ChevronRight className="h-4 w-4 shrink-0 text-muted-foreground" />
-                    </a>
-                  </li>
-                ))}
-                {attention.length > 6 && <li><a href="#providers" className="block px-3 py-2 text-center text-xs text-muted-foreground hover:text-foreground">还有 {attention.length - 6} 项，前往上游渠道查看</a></li>}
-              </ul>
-            )}
-            {health.total > 0 && (
-              <div className="mt-4">
-                <div className="flex h-1.5 overflow-hidden rounded-full bg-muted">
-                  <div className="bg-emerald-500" style={{ width: `${(health.healthy / health.total) * 100}%` }} />
-                  <div className="bg-amber-500" style={{ width: `${(health.warning / health.total) * 100}%` }} />
-                  <div className="bg-destructive" style={{ width: `${(health.danger / health.total) * 100}%` }} />
-                </div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                  <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />健康 {health.healthy}</span>
-                  <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-amber-500" />需关注 {health.warning}</span>
-                  <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-destructive" />失败 {health.danger}</span>
-                  <span className="flex items-center gap-1.5"><span className="h-1.5 w-1.5 rounded-full bg-muted-foreground/40" />未检活 {health.unknown}</span>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
+          </div>
+          {trendFailed ? <QueryError title="无法加载流量趋势" error={trendError} onRetry={() => void retryTrend()} />
+            : trend?.series?.length ? <TrafficPlot usage={trend} />
+            : <div className="plot-empty" role="status">{trend ? "暂无用量数据" : "正在读取用量…"}</div>}
+        </section>
+        <section className="sheet">
+          <div className="sheet-head">
+            <h2>渠道健康</h2>
+            <a href="#providers">管理渠道 <ArrowRight size={14} /></a>
+          </div>
+          {providersFailed ? <QueryError title="渠道状态暂不可用" error={providersError} onRetry={() => void retryProviders()} />
+            : providersPending ? <p role="status" className="plot-empty">正在读取渠道状态…</p>
+            : <HealthSummary providers={providers} />}
+        </section>
 
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">请求趋势</CardTitle>
-            <CardDescription>按日统计（UTC）。悬停柱形查看当日请求数。</CardDescription>
-          </CardHeader>
-          <CardContent>
-            {trend?.series?.length ? <TrendChart series={trend.series} /> : <div className="grid h-36 place-items-center text-sm text-muted-foreground">暂无请求数据</div>}
-          </CardContent>
-        </Card>
-      </div>
-
-      <Card>
-        <CardHeader className="pb-3">
-          <CardTitle className="text-base">接入信息</CardTitle>
-          <CardDescription>兼容 OpenAI SDK 与常用客户端；把 Base URL 与访问密钥填入客户端即可。</CardDescription>
-        </CardHeader>
-        <CardContent className="grid gap-4 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)]">
-          <div className="space-y-3">
-            <div className="flex items-center gap-2 rounded-lg border bg-muted/40 p-3">
-              <div className="min-w-0 flex-1">
-                <div className="text-[11px] text-muted-foreground">Base URL</div>
-                <div className="mt-0.5 truncate font-mono text-sm" title={baseUrl}>{baseUrl}</div>
-              </div>
+        <section className="sheet">
+          <div className="sheet-head">
+            <h2>模型用量 <small>近 {days} 天</small></h2>
+            <a href={`#usage?days=${days}`}>用量与费用 <ArrowRight size={14} /></a>
+          </div>
+          {trendFailed || !leaders.length ? <div className="plot-empty">{trendFailed ? "用量数据暂不可用" : trend ? "暂无模型请求" : "正在读取用量…"}</div> : (
+            <div className="overflow-x-auto">
+              <table className="leaderboard">
+                <thead><tr><th>模型</th><th aria-sort="descending">Token ↓</th><th>请求量</th><th>估算费用</th></tr></thead>
+                <tbody>
+                  {leaders.map((m, i) => (
+                    <tr key={i}>
+                      <td title={m.upstream_model || m.name}><span>{m.name}</span>
+                        {m.upstream_model && m.name !== m.upstream_model && <span className="text-muted-foreground">↳ {m.upstream_model}</span>}
+                      </td>
+                      <td><i aria-hidden="true"><b style={{ width: 100 * m.total_tokens / Math.max(1, leaders[0].total_tokens) + "%" }} /></i>{formatTokens(m.total_tokens)}</td>
+                      <td>{m.requests.toLocaleString()}</td>
+                      <td>{m.priced_attempts ? formatCost(m.cost_micros) : "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </section>
+        <section className="sheet">
+          <div className="sheet-head">
+            <h2>客户端接入</h2>
+            <a href="#keys">访问密钥 <ArrowRight size={14} /></a>
+          </div>
+          <div className="access-body">
+            <div className="text-xs text-muted-foreground">API 地址 · Base URL</div>
+            <div className="endpoint">
+              <code title={baseUrl} className="min-w-0 flex-1 truncate">{baseUrl}</code>
               <CopyButton value={baseUrl} label="复制 Base URL" copiedLabel="Base URL 已复制" iconOnly variant="ghost" size="icon" className="shrink-0" />
             </div>
-            <div className="text-xs text-muted-foreground">
-              近一年累计 <span className="font-medium text-foreground">{formatTokens(data.total_tokens)}</span> Token · 估算 <span className="font-medium text-foreground">{formatCost(data.cost_micros)}</span> · 累计 <span className="font-medium text-foreground">{data.requests.toLocaleString()}</span> 次请求
-            </div>
+            <details>
+              <summary><Terminal size={14} /> cURL 示例 <ChevronRight size={14} className="ml-auto" /></summary>
+              <div className="relative rounded-md border bg-muted/40">
+                <pre className="overflow-x-auto p-3 pr-12 font-mono text-xs leading-relaxed">{curl}</pre>
+                <CopyButton value={curl} label="复制示例命令" copiedLabel="示例命令已复制" iconOnly variant="ghost" size="icon" className="absolute right-1 top-1" />
+              </div>
+            </details>
+            <dl>
+              <div><dt>账本累计请求</dt><dd>{data.requests.toLocaleString()}</dd></div>
+              <div><dt>累计 Token</dt><dd>{formatTokens(data.total_tokens)}</dd></div>
+              <div><dt>累计估算费用</dt><dd>{formatCost(data.cost_micros)}</dd></div>
+            </dl>
           </div>
-          <div className="relative rounded-lg border bg-muted/40">
-            <pre className="overflow-x-auto p-3 pr-12 font-mono text-[12px] leading-relaxed text-muted-foreground">{curl}</pre>
-            <CopyButton value={curl} label="复制示例命令" copiedLabel="示例命令已复制" iconOnly variant="ghost" size="icon" className="absolute right-1.5 top-1.5" />
-          </div>
-        </CardContent>
-      </Card>
+        </section>
+      </div>
     </div>
   )
 }

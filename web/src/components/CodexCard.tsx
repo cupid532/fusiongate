@@ -118,12 +118,12 @@ export function CodexCard({ provider, onManageModels }: { provider: Provider; on
     // bottom edge. A Free account has one window row and a Team account has
     // two, so without this the shorter card stopped ~60px above its neighbour
     // and the footers sat at different heights.
-    <Card className="flex h-full flex-col overflow-hidden">
-      <CardHeader className="pb-3">
-        <CardTitle className="flex items-center justify-between text-base">
+    <Card className="credential-card flex h-full flex-col overflow-hidden">
+      <CardHeader className="credential-head pb-3">
+        <CardTitle className="flex min-w-0 items-center gap-3 text-[15px]">
           <span className="flex min-w-0 items-center gap-2"><span className="truncate">{provider.name}</span><InlinePriorityEditor value={provider.priority} disabled={updatePriority.isPending} onSave={async (priority) => { await updatePriority.mutateAsync(priority) }} /></span>
-          <Badge variant={!provider.enabled ? "neutral" : quota?.allowed === false ? "danger" : quota?.limit_reached ? "warning" : "success"}>
-            {!provider.enabled ? "已关闭" : quota?.allowed === false ? "不可用" : quota?.limit_reached ? "已达限" : "可用"}
+          <Badge variant={!provider.enabled || !quota ? "neutral" : quota.allowed === false ? "danger" : quota?.limit_reached ? "warning" : "success"}>
+            {!provider.enabled ? "已关闭" : !quota ? "待确认" : quota.allowed === false ? "不可用" : quota?.limit_reached ? "已达限" : "可用"}
           </Badge>
         </CardTitle>
         <ProviderPassthroughLabel provider={provider} />
@@ -159,14 +159,14 @@ export function CodexCard({ provider, onManageModels }: { provider: Provider; on
                 上游未返回配额窗口信息。
               </div>
             ) : (
-              <div className="space-y-2">
+              <div className="quota-windows">
                 {windows.map((w) => {
                   const left = countdownFor(w.window.reset_after_seconds)
                   const total = w.window.limit_window_seconds ?? 0
                   const elapsedRatio = total > 0 && left != null ? 1 - left / total : 0
                   const remaining = remainingPercent(w.window)
                   return (
-                    <div key={w.slot} className="rounded-lg border p-2.5">
+                    <div key={w.slot} className="min-w-0">
                       <div className="flex items-baseline justify-between gap-2">
                         <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium">
                           {w.label}
@@ -178,20 +178,20 @@ export function CodexCard({ provider, onManageModels }: { provider: Provider; on
                           剩余 {remaining.toFixed(1)}%
                         </span>
                       </div>
-                      <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted">
+                      <div className="quota-bar mt-2 h-2 overflow-hidden rounded-sm bg-muted">
                         <motion.div
-                          className={cn("h-1.5 rounded-full", remainingBarTone(remaining))}
+                          className={cn("h-full", remainingBarTone(remaining))}
                           initial={{ width: 0 }}
                           animate={{ width: `${remaining}%` }}
                           transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1] }}
                         />
                       </div>
-                      <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[10px] text-muted-foreground">
+                      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
                         {left != null ? (
                           <span className="flex items-center gap-1">
                             <Clock className="h-3 w-3" />
                             {formatResetDuration(left)}后重置
-                            {total > 0 && <span className="opacity-60">（窗口已过 {Math.round(elapsedRatio * 100)}%）</span>}
+                            {total > 0 && <span className="opacity-90">（窗口已过 {Math.round(elapsedRatio * 100)}%）</span>}
                           </span>
                         ) : (
                           <span />
@@ -220,57 +220,59 @@ export function CodexCard({ provider, onManageModels }: { provider: Provider; on
               </div>
             )}
 
-            {/* 积分余额 */}
-            {quota.credits_balance != null && (
-              <div className="flex items-center gap-2 text-xs">
-                <Zap className="h-3.5 w-3.5 text-amber-500" />
-                <span className="text-muted-foreground">积分余额</span>
-                <span className="font-semibold">
-                  {quota.credits_unlimited ? "无限" : formatCost(quota.credits_balance * 1_000_000)}
-                </span>
-              </div>
-            )}
-
-            {/* 重置卡 */}
-            <div className="rounded-lg border p-2">
-              <div className="flex items-center justify-between">
+            <div className="quota-credits">
+              {/* 积分余额 */}
+              {quota.credits_balance != null && (
                 <div className="flex items-center gap-2 text-xs">
-                  <Ticket className="h-3.5 w-3.5 text-primary" />
-                  <span className="font-medium">重置卡</span>
-                  <Badge variant={quota.reset_cards > 0 ? "success" : "neutral"}>{quota.reset_cards} 张</Badge>
+                  <Zap className="h-3.5 w-3.5 text-amber-500" />
+                  <span className="text-muted-foreground">积分余额</span>
+                  <span className="font-semibold">
+                    {quota.credits_unlimited ? "无限" : formatCost(quota.credits_balance * 1_000_000)}
+                  </span>
                 </div>
-                <Button size="sm" variant="outline" disabled={redeem.isPending} onClick={() => handleRedeem()}>
-                  {redeem.isPending ? "使用中…" : "使用重置卡"}
-                </Button>
-              </div>
-
-              {quota.reset_card_details && quota.reset_card_details.length > 0 && (
-                <>
-                  <button className="mt-2 text-[11px] text-muted-foreground hover:underline" onClick={() => setExpanded((v) => !v)}>
-                    {expanded ? "收起" : `展开 ${quota.reset_card_details.length} 张卡详情`}
-                  </button>
-                  {expanded && (
-                    <div className="mt-2 space-y-1.5">
-                      {quota.reset_card_details.map((c, i) => (
-                        <div key={c.id || i} className="flex items-center justify-between rounded-md bg-muted/40 px-2 py-1.5 text-[11px]">
-                          <span>
-                            <span className="font-medium">{c.reset_type || "重置卡"}</span>
-                            {c.status && <span className="ml-2 text-muted-foreground">{c.status}</span>}
-                          </span>
-                          <div className="flex items-center gap-2">
-                            {c.expires_at && <span className="text-muted-foreground">到期 {formatDate(c.expires_at)}</span>}
-                            {c.status !== "redeemed" && c.status !== "expired" && (
-                              <Button size="sm" variant="ghost" disabled={redeem.isPending} onClick={() => handleRedeem(c.id)}>
-                                兑换
-                              </Button>
-                            )}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </>
               )}
+
+              {/* 重置卡 */}
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-2 text-xs">
+                    <Ticket className="h-3.5 w-3.5 text-primary" />
+                    <span className="font-medium">重置卡</span>
+                    <Badge variant={quota.reset_cards > 0 ? "success" : "neutral"}>{quota.reset_cards} 张</Badge>
+                  </div>
+                  <Button size="sm" variant="ghost" disabled={redeem.isPending || !quota.reset_cards} onClick={() => handleRedeem()}>
+                    {redeem.isPending ? "使用中…" : "使用重置卡"}
+                  </Button>
+                </div>
+
+                {quota.reset_card_details && quota.reset_card_details.length > 0 && (
+                  <>
+                    <button className="mt-2 text-[11px] text-muted-foreground hover:underline" onClick={() => setExpanded((v) => !v)}>
+                      {expanded ? "收起" : `展开 ${quota.reset_card_details.length} 张卡详情`}
+                    </button>
+                    {expanded && (
+                      <div className="mt-2 space-y-1.5">
+                        {quota.reset_card_details.map((c, i) => (
+                          <div key={c.id || i} className="flex items-center justify-between rounded-md bg-muted/40 px-2 py-1.5 text-[11px]">
+                            <span>
+                              <span className="font-medium">{c.reset_type || "重置卡"}</span>
+                              {c.status && <span className="ml-2 text-muted-foreground">{c.status}</span>}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              {c.expires_at && <span className="text-muted-foreground">到期 {formatDate(c.expires_at)}</span>}
+                              {c.status !== "redeemed" && c.status !== "expired" && (
+                                <Button size="sm" variant="ghost" disabled={redeem.isPending} onClick={() => handleRedeem(c.id)}>
+                                  兑换
+                                </Button>
+                              )}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
             </div>
           </>
         ) : (
@@ -284,8 +286,8 @@ export function CodexCard({ provider, onManageModels }: { provider: Provider; on
 
         {/* mt-auto anchors the footer to the bottom of the (now equal-height)
             card, so the 参与调用 switch and 刷新 line up across cards. */}
-        <div className="mt-auto flex flex-wrap items-center justify-between gap-1 border-t pt-3">
-          <label className="flex items-center gap-2 text-sm font-medium">
+        <div className="mt-auto flex flex-wrap items-center gap-2 border-t pt-3">
+          <label className="mr-auto flex items-center gap-2 text-[13px] font-medium">
             <Switch
               checked={provider.enabled}
               disabled={toggle.isPending}

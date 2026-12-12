@@ -375,7 +375,7 @@ export function Requests() {
         </Button>
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-5">
+      <div className="ledger-totals mb-4">
         {[
           { label: "当前范围请求", value: summary.count.toLocaleString(), tone: "text-foreground" },
           { label: "成功", value: summary.ok.toLocaleString(), tone: "text-emerald-600" },
@@ -383,9 +383,9 @@ export function Requests() {
           { label: "综合缓存率", value: `${summary.cacheRate.toFixed(1)}%`, tone: summary.cacheRate >= 50 ? "text-emerald-600" : summary.cacheRate > 0 ? "text-amber-500" : "text-muted-foreground" },
           { label: "总 Token · 费用", value: `${formatTokens(summary.tokens)} · ${formatCost(summary.cost)}`, tone: "text-primary" },
         ].map((s) => (
-          <div key={s.label} className="rounded-xl border bg-card p-3">
+          <div key={s.label}>
             <div className="text-[11px] text-muted-foreground">{s.label}</div>
-            <div className={cn("mt-1 text-lg font-bold tabular-nums", s.tone)}>{s.value}</div>
+            <div className={cn("mt-1 text-lg font-semibold tabular-nums", s.tone)}>{s.value}</div>
           </div>
         ))}
       </div>
@@ -405,7 +405,7 @@ export function Requests() {
                 </div>
                 <div className="mt-1.5 flex h-2 w-full overflow-hidden rounded-full bg-muted">
                   <div
-                    className={cn("h-full rounded-full transition-all", ledger?.capped ? "bg-destructive" : "bg-gradient-to-r from-primary/60 to-primary")}
+                    className={cn("h-full rounded-full transition-all", ledger?.capped ? "bg-destructive" : "bg-primary")}
                     style={{ width: `${Math.min(100, ((ledger?.used_mb ?? 0) / Math.max(1, maxMb)) * 100)}%` }}
                   />
                 </div>
@@ -497,6 +497,7 @@ export function Requests() {
             ).map(([f, label]) => (
               <button
                 key={f}
+                aria-pressed={status === f}
                 onClick={() => setStatus(f)}
                 className={cn(
                   "rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors",
@@ -622,7 +623,7 @@ export function Requests() {
                       <div className="shrink-0 text-sm font-semibold tabular-nums">{formatTokens(g.tokens)}</div>
                     </div>
                     <div className="mt-2 h-1.5 rounded-full bg-muted">
-                      <div className="h-1.5 rounded-full bg-gradient-to-r from-primary/60 to-primary" style={{ width: `${(g.tokens / groupByModel.maxTokens) * 100}%` }} />
+                      <div className="h-1.5 rounded-full bg-primary" style={{ width: `${(g.tokens / groupByModel.maxTokens) * 100}%` }} />
                     </div>
                     <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
                       <span>成功 <span className="font-semibold text-emerald-600">{g.success}</span></span>
