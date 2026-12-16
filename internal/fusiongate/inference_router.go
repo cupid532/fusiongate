@@ -193,6 +193,7 @@ type inferenceRun struct {
 	// upstream answer would corrupt it.
 	committed        bool
 	retryPause       time.Duration
+	availableAt      time.Time // earliest known cooldown expiry across skipped channels
 	lastID           string
 	last             *http.Response
 	lastErr          string
@@ -372,6 +373,12 @@ func (run *inferenceRun) execute(w http.ResponseWriter, r *http.Request) {
 			z, availability, ok := a.acquireInferenceRoute(compatible, isolated, attempt)
 			if !ok {
 				run.noteSkip(availability.Reason)
+				if availability.RetryAfter > 0 {
+					until := time.Now().Add(availability.RetryAfter)
+					if run.availableAt.IsZero() || until.Before(run.availableAt) {
+						run.availableAt = until
+					}
+				}
 				// Not selectable right now (cooldown, concurrency, circuit).
 				// A momentary condition must not become a permanent binding.
 				run.skippedAhead = true
@@ -587,6 +594,7 @@ func (run *inferenceRun) execute(w http.ResponseWriter, r *http.Request) {
 			run.bridgeAdaptiveTried = true
 			run.bridgeOpts = adaptive
 			run.notes = nil
+			run.availableAt = time.Time{}
 			run.skippedAhead = false
 			run.capabilityReason = ""
 			run.lastErr = ""
@@ -1248,6 +1256,21 @@ func (run *inferenceRun) noteSuccess(r *http.Request, z resolvedRoute, index int
 	run.app.noteRecoverySuccess(r.Context(), routeFaultScope(z.Provider.ID, run.model, run.protocol))
 }
 
+// recordRejection attributes a local refusal to the request, never to a provider.
+func (run *inferenceRun) recordRejection(r *http.Request, status int, reason, stop string) {
+	if run.attempts != 0 || run.lastID != "" {
+		return
+	}
+	z := resolvedRoute{Route: Route{PublicName: run.model, UpstreamModel: run.model}}
+	id := run.app.startLedger(run.key, z, run.protocol, run.stream, run.clientIP, run.gatewayID, run.reasoning, 0, "", r.Context())
+	if id == "" {
+		return
+	}
+	run.lastID = id
+	run.annotate(id, stop)
+	run.app.endLedger(id, 0, run.key.ID, "", run.model, false, status, reason, run.startedAt, Usage{CostType: "unknown"})
+}
+
 // finish completes the response.
 func (run *inferenceRun) finish(w http.ResponseWriter, r *http.Request, stop string) {
 	if !run.committed && run.lastErr == "capability_not_supported" {
@@ -1263,15 +1286,7 @@ func (run *inferenceRun) finish(w http.ResponseWriter, r *http.Request, stop str
 		return
 	}
 	if run.lastErr == "capability_not_supported" {
-		if run.attempts == 0 && run.lastID == "" {
-			// Match the no-route ledger pattern: this is one rejected request,
-			// not an upstream attempt or a failure of any provider credential.
-			z := resolvedRoute{Route: Route{PublicName: run.model, UpstreamModel: run.model}}
-			id := run.app.startLedger(run.key, z, run.protocol, run.stream, run.clientIP, run.gatewayID, run.reasoning, 0, "", r.Context())
-			run.lastID = id
-			run.annotate(id, stop)
-			run.app.endLedger(id, 0, run.key.ID, "", run.model, false, http.StatusBadRequest, "capability_not_supported", run.startedAt, Usage{CostType: "unknown"})
-		}
+		run.recordRejection(r, http.StatusBadRequest, "capability_not_supported", stop)
 		hint := "no compatible channel can preserve the requested features; use a native protocol channel"
 		if run.capabilityReason != "" {
 			hint = "no compatible channel can preserve the requested features: " + run.capabilityReason + "; use a native protocol channel"
@@ -1289,6 +1304,13 @@ func (run *inferenceRun) finish(w http.ResponseWriter, r *http.Request, stop str
 	status := run.lastCode
 	if status < 500 {
 		status = http.StatusServiceUnavailable
+	}
+	if status == http.StatusServiceUnavailable && run.attempts == 0 {
+		run.recordRejection(r, status, "upstream_unavailable", stop)
+		w.Header().Set("X-FusionGate-Request-ID", run.gatewayID)
+		if wait := time.Until(run.availableAt); wait > 0 {
+			w.Header().Set("Retry-After", fmt.Sprint(1+(wait.Nanoseconds()-1)/time.Second.Nanoseconds()))
+		}
 	}
 	failRequest(w, r, status, "upstream_unavailable", stop)
 }

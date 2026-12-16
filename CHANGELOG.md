@@ -1,5 +1,10 @@
 # Changelog
 
+## V3.94
+
+- Record inference requests rejected with HTTP 503 before dispatch, including routing exclusions and a correlation ID, without attributing usage to a provider.
+- Return Retry-After for these rejections when a channel cooldown has a known expiry. Preserve upstream responses and normal failover.
+
 ## V3.93
 
 - Explain common console failures in Chinese with suggested next steps for model discovery, health checks, proxy connections and authentication.
