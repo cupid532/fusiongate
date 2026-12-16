@@ -23,6 +23,7 @@ type attemptDiagnostics struct {
 	ConversionPrepareMS   *int64 `json:"conversion_prepare_ms,omitempty"`
 	ConnectionReused      bool   `json:"connection_reused"`
 	Termination           string `json:"termination_reason"`
+	TimeoutPhase          string `json:"timeout_phase,omitempty"`
 	writeDuration         time.Duration
 	timeout               string
 }
@@ -86,6 +87,21 @@ func (d *attemptDiagnostics) encoded(reason string, success bool) string {
 	}
 	if d.Termination == "" {
 		d.Termination = "upstream_http_error"
+	}
+	d.TimeoutPhase = ""
+	if d.Termination == "upstream_total_timeout" {
+		switch {
+		case d.UpstreamWaitMS != nil || d.FirstByteMS != nil:
+			d.TimeoutPhase = "response_body"
+		case !d.wroteRequest.IsZero():
+			d.TimeoutPhase = "awaiting_response"
+		case d.ConnectionWaitMS != nil:
+			d.TimeoutPhase = "sending_request"
+		case !d.gotConn.IsZero():
+			d.TimeoutPhase = "connecting"
+		default:
+			d.TimeoutPhase = "preparing"
+		}
 	}
 	d.DownstreamWriteMS = d.writeDuration.Milliseconds()
 	raw, _ := json.Marshal(d)

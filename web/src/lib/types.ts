@@ -240,6 +240,7 @@ export interface RequestLedgerRow {
     conversion_prepare_ms?: number
     connection_reused?: boolean
     termination_reason?: string
+    timeout_phase?: string
   }
 }
 

@@ -313,6 +313,7 @@ func (a *App) resetRouteCursorsLocked() {
 
 func reserveRouteLocked(z resolvedRoute, state *providerRuntime) resolvedRoute {
 	state.Inflight++
+	z.probeDeadline = state.CircuitOpenUntil
 	if !state.CircuitOpenUntil.IsZero() {
 		state.HalfOpenProbe = true
 	}
@@ -467,8 +468,14 @@ func (a *App) completeRouteWithWriter(z resolvedRoute, result attemptResult, lat
 	if state.Inflight > 0 {
 		state.Inflight--
 	}
-	state.HalfOpenProbe = false
-	if isNeutralResult(result) {
+	// An older in-flight request must not release another attempt's probe or
+	// close its circuit. Still count new failures, which can extend a cooldown.
+	ownsProbe := !z.probeDeadline.IsZero() && z.probeDeadline.Equal(state.CircuitOpenUntil)
+	if ownsProbe {
+		state.HalfOpenProbe = false
+	}
+	staleProbe := !z.probeDeadline.IsZero() && !ownsProbe
+	if isNeutralResult(result) || ((state.HalfOpenProbe || staleProbe) && !isProviderFailure(result)) {
 		a.routeMu.Unlock()
 		return
 	}
@@ -572,6 +579,7 @@ func (a *App) completeRouteWithWriter(z resolvedRoute, result attemptResult, lat
 			if cooldown > 10*time.Minute {
 				cooldown = 10 * time.Minute
 			}
+			state.HalfOpenProbe = false
 			state.CircuitOpenUntil = time.Now().Add(cooldown)
 			openUntil = state.CircuitOpenUntil.UTC().Format(time.RFC3339Nano)
 			switch {

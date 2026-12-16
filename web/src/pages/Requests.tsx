@@ -19,6 +19,7 @@ import { useDebounced } from "@/lib/use-debounced"
 import { exactTimeRange, type TimeGranularity } from "@/lib/exact-time-range"
 import { usePageParams } from "@/lib/navigation"
 import { attemptLabel, attemptsForGatewayRequest } from "@/lib/request-attempts"
+import { buildChannelQuality } from "@/lib/channel-quality"
 
 type StatusFilter = "all" | "running" | "success" | "failed"
 
@@ -38,9 +39,17 @@ function timeAgo(iso: string) {
   return new Date(iso).toLocaleString("zh-CN", { month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" })
 }
 
+const timeoutPhases: Record<string, string> = {
+  preparing: "准备请求",
+  connecting: "建立连接",
+  sending_request: "发送请求",
+  awaiting_response: "等待上游响应",
+  response_body: "接收上游响应",
+}
+
 function duration(ms: number | null) {
   if (ms == null) return "—"
-  if (ms < 1000) return `${ms} ms`
+  if (ms < 1000) return `${Math.round(ms * 10) / 10} ms`
   return `${(ms / 1000).toFixed(1)} s`
 }
 
@@ -288,6 +297,8 @@ export function Requests() {
     })
   }, [firstPage, pageState.pages, pagesMatch, exactValueInvalid])
   const models = useMemo(() => [...new Set(rows.map((r) => r.model))].sort(), [rows])
+  const [qualityOpen, setQualityOpen] = useState(false)
+  const channelQuality = useMemo(() => qualityOpen ? buildChannelQuality(rows) : null, [qualityOpen, rows])
   const visibleAttempts = useMemo(() => new Map(rows.map((r) => [r.id, attemptsForGatewayRequest(rows, r.gateway_request_id)])), [rows])
   const isLoading = requestsQuery.isLoading && !exactValueInvalid
   const isFetching = requestsQuery.isFetching && !exactValueInvalid
@@ -390,6 +401,90 @@ export function Requests() {
           </div>
         ))}
       </div>
+
+      {!isLoading && !requestsQuery.isError && !exactValueInvalid && (
+        <Card className="mb-4">
+          <CardContent className="p-0">
+            <details className="group" open={qualityOpen} onToggle={(event) => setQualityOpen(event.currentTarget.open)}>
+              <summary className="flex cursor-pointer flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 text-sm font-medium marker:text-muted-foreground">
+                渠道质量
+                <span className="text-xs font-normal text-muted-foreground">
+                  仅已加载样本（{rows.length.toLocaleString()} 条记录{hasMore ? "，尚未加载全部" : ""}），不代表全量
+                </span>
+              </summary>
+              {channelQuality && <div className="border-t px-4 py-3 text-xs">
+                <div className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
+                  <span>已完成上游尝试 <span className="font-medium tabular-nums text-foreground">{channelQuality.completedAttempts.toLocaleString()}</span></span>
+                  <span>按已完成的尝试统计，首字节仅计有记录的样本。P95 表示至少 95% 的样本不超过该耗时。</span>
+                </div>
+                {channelQuality.channels.length === 0 ? (
+                  <p className="text-muted-foreground">已加载样本中还没有完成的上游尝试。</p>
+                ) : (
+                  <div className="overflow-x-auto">
+                    <table aria-label="渠道质量样本" className="w-full text-xs">
+                      <thead>
+                        <tr className="border-b text-left text-muted-foreground">
+                          <th className="whitespace-nowrap py-2 pr-4 font-medium">渠道</th>
+                          <th className="whitespace-nowrap py-2 pr-4 font-medium">完成尝试</th>
+                          <th className="whitespace-nowrap py-2 pr-4 font-medium">平均耗时</th>
+                          <th className="whitespace-nowrap py-2 pr-4 font-medium" title="最近秩：取升序样本中第 ⌈0.95n⌉ 个">P95 耗时</th>
+                          <th className="whitespace-nowrap py-2 pr-4 font-medium">平均首字节</th>
+                          <th className="whitespace-nowrap py-2 pr-4 font-medium">上游超时率</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {channelQuality.channels.map((c) => (
+                          <tr key={c.channel} className="border-b border-border/50 last:border-0">
+                            <td className="max-w-[220px] break-words py-2 pr-4 font-medium">{c.channel}</td>
+                            <td className="whitespace-nowrap py-2 pr-4 tabular-nums">{c.completed.toLocaleString()}</td>
+                            <td className="whitespace-nowrap py-2 pr-4 tabular-nums">{duration(c.avgLatencyMs)}</td>
+                            <td className="whitespace-nowrap py-2 pr-4 tabular-nums">{duration(c.p95LatencyMs)}</td>
+                            <td className="whitespace-nowrap py-2 pr-4 tabular-nums">
+                              {duration(c.avgFirstByteMs)}
+                              {c.avgFirstByteMs != null && <span className="ml-1 text-[10px] text-muted-foreground">({c.firstByteSamples}/{c.completed})</span>}
+                            </td>
+                            <td className={cn("whitespace-nowrap py-2 pr-4 tabular-nums", c.timeoutRate != null && c.timeoutRate > 0 ? "text-amber-500" : "text-muted-foreground")}>
+                              {c.timeoutRate == null ? "—" : `${(c.timeoutRate * 100).toFixed(1)}%`}
+                              <span className="ml-1 text-[10px] text-muted-foreground">({c.timeouts}/{c.completed})</span>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                )}
+                <div className="mt-3 grid gap-2 border-t pt-3 sm:grid-cols-2">
+                  <div>
+                    <div className="font-medium text-foreground">零尝试的网关拒绝</div>
+                    <div className="mt-0.5 text-muted-foreground">
+                      共 <span className="font-medium tabular-nums text-foreground">{channelQuality.gatewayRejections.total.toLocaleString()}</span> 次请求未触达任何渠道即被网关拒绝。
+                    </div>
+                    {channelQuality.gatewayRejections.byReason.length > 0 && (
+                      <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
+                        {channelQuality.gatewayRejections.byReason.map((item) => (
+                          <span key={item.reason} title={item.reason}>
+                            {describeRequestReason(item.reason)} <span className="tabular-nums text-foreground">{item.count}</span>
+                          </span>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                  <div>
+                    <div className="font-medium text-foreground">跨渠道切换</div>
+                    <div className="mt-0.5 text-muted-foreground">
+                      已观察到的切换成功数 <span className="font-medium tabular-nums text-emerald-600">{channelQuality.crossChannelSwitches.success.toLocaleString()}</span> / 共{" "}
+                      <span className="font-medium tabular-nums text-foreground">{channelQuality.crossChannelSwitches.total.toLocaleString()}</span>
+                    </div>
+                    <div className="mt-1 text-[11px] text-muted-foreground">
+                      按请求 ID 去重，仅统计已加载且涉及多个渠道的已完成请求。同渠道重试不算切换；筛选或分页可能隐藏部分尝试。
+                    </div>
+                  </div>
+                </div>
+              </div>}
+            </details>
+          </CardContent>
+        </Card>
+      )}
 
       <Card className="mb-4">
         <CardContent className="p-4">
@@ -762,6 +857,7 @@ export function Requests() {
                                     <div><div className="text-muted-foreground">上游协议</div><div className="font-mono">{r.upstream_protocol || "---"}</div></div>
                                     {r.diagnostics && <>
                                       <div><div className="text-muted-foreground">终止原因</div><div className="font-mono">{r.diagnostics.termination_reason || "---"}</div></div>
+                                      {r.diagnostics.timeout_phase && <div><div className="text-muted-foreground">超时阶段</div><div>{timeoutPhases[r.diagnostics.timeout_phase] ?? r.diagnostics.timeout_phase}</div></div>}
                                       <div><div className="text-muted-foreground">连接复用</div><div>{r.diagnostics.connection_reused ? "是" : "否"}</div></div>
                                       {([
                                         ["连接等待", r.diagnostics.connection_wait_ms], ["上游响应头等待", r.diagnostics.upstream_wait_ms],

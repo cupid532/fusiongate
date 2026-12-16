@@ -219,6 +219,24 @@ describe("Requests filters", () => {
     expect(screen.getAllByText("0", { selector: "div.font-mono" }).length).toBeGreaterThanOrEqual(4)
   })
 
+  it("shows the channel sample only when expanded", async () => {
+    list.mockReturnValue(page([5], 1))
+    mount()
+    await screen.findByText("model-5")
+    expect(screen.queryByRole("table", { name: "渠道质量样本" })).toBeNull()
+    fireEvent.click(screen.getByText("渠道质量"))
+    expect(await screen.findByRole("table", { name: "渠道质量样本" })).toBeTruthy()
+    expect(screen.getByText("P95 耗时")).toBeTruthy()
+  })
+
+  it("explains a non-streaming timeout without hiding its original reason", async () => {
+    list.mockReturnValue({ ...page([5], 1), items: [{ ...row(5), status_code: 504, success: false, diagnostics: { termination_reason: "upstream_total_timeout", timeout_phase: "awaiting_response" } }] })
+    mount()
+    fireEvent.click((await screen.findByText("model-5")).closest("tr")!)
+    expect(screen.getByText("upstream_total_timeout")).toBeTruthy()
+    expect(screen.getByText("等待上游响应")).toBeTruthy()
+  })
+
   it("shows optional phase diagnostics without inventing missing timings", async () => {
     list.mockReturnValue({ ...page([5], 1), items: [{ ...row(5), upstream_protocol: "openai_responses", diagnostics: { connection_wait_ms: 12, upstream_wait_ms: 140, first_byte_ms: 155, downstream_write_ms: 2, retry_wait_ms: 0, connection_reused: true, termination_reason: "completed" } }] })
     mount()

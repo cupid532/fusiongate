@@ -1,5 +1,11 @@
 # Changelog
 
+## V3.95
+
+- Keep a single recovery probe in flight when older requests complete late. A cancelled probe releases its own slot for the next request.
+- Add a timeout phase to non-streaming upstream timeout diagnostics without changing routing budgets, provider settings, or retry limits.
+- Add a channel quality panel to Requests. It summarizes loaded samples only: average and P95 latency, mean first-byte time, timeout rate, pre-dispatch refusals and cross-channel outcomes.
+
 ## V3.94
 
 - Record inference requests rejected with HTTP 503 before dispatch, including routing exclusions and a correlation ID, without attributing usage to a provider.

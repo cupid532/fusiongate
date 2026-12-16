@@ -54,6 +54,7 @@ type resolvedRoute struct {
 	ProviderKeyHint           string
 	ProviderKeyCostMultiplier float64
 	AttemptID                 int64
+	probeDeadline             time.Time // circuit generation reserved by this attempt
 	Credential                string
 	AuthCredential            *ProviderCredential
 }
