@@ -14,6 +14,17 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check release and deployment scripts
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          if [[ -n "$BASE_SHA" ]]; then
+            ./dev check-release --base "$BASE_SHA"
+          else
+            ./dev check-release
+          fi
       - uses: actions/setup-go@v5
         with:
           go-version-file: go.mod
@@ -39,10 +50,6 @@ jobs:
         run: diff -qr web/dist internal/fusiongate/ui
       - name: Format
         run: test -z "$(gofmt -l .)"
-      - name: Deployment scripts parse
-        run: |
-          bash -n deploy/install.sh
-          sh -n deploy/healthcheck.sh
       - name: Vet
         run: go vet ./...
       - name: Test

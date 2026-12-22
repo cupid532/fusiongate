@@ -1,0 +1,31 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+case ${1:-check} in
+  bump|bump-major|bump-extra)
+    level=${1#bump-}
+    [[ $level != bump ]] || level=normal
+    python3 scripts/release.py bump --level "$level" ;;
+  check-version) python3 scripts/release.py check "${@:2}" ;;
+  check-release)
+    bash -n dev
+    for file in deploy/*.sh; do
+      case "$file" in
+        deploy/healthcheck.sh) sh -n "$file" ;;
+        *) bash -n "$file" ;;
+      esac
+    done
+    python3 -B scripts/test_release.py
+    ./dev check-version "${@:2}" ;;
+  check-go)
+    unformatted=$(gofmt -l cmd internal)
+    if [[ -n $unformatted ]]; then echo "Run gofmt -w on: $unformatted"; exit 1; fi
+    go vet ./...
+    go test ./... ;;
+  check-web)
+    (cd web && npm run lint && npm test && npm run build)
+    diff -qr web/dist internal/fusiongate/ui ;;
+  build-web) exec deploy/build-web.sh ;;
+  check) ./dev check-release "${@:2}"; ./dev check-go; ./dev check-web ;;
+  *) echo 'Use check, check-go, check-web, check-release, check-version, build-web, bump, bump-major or bump-extra' >&2; exit 2 ;;
+esac
