@@ -54,12 +54,12 @@ class CommandTests(unittest.TestCase):
             run('git', 'add', '.')
             run('git', '-c', 'user.name=Test', '-c', 'user.email=test@example.org',
                 'commit', '-qm', 'baseline')
-            check = ('./dev', 'check-version', '--base', 'HEAD')
+            check = ('bash', 'dev', 'check-version', '--base', 'HEAD')
             run(*check)
             (root / 'new.go').touch()
             run(*check, ok=False)
             old = (root / r.ROOT).read_text().strip()
-            run('./dev', 'bump')
+            run('bash', 'dev', 'bump')
             self.assertEqual((root / r.ROOT).read_text().strip(), r.bump(old, 'normal'))
             run(*check, ok=False)
             log = root / r.LOG

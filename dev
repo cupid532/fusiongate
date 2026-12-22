@@ -16,7 +16,7 @@ case ${1:-check} in
       esac
     done
     python3 -B scripts/test_release.py
-    ./dev check-version "${@:2}" ;;
+    bash dev check-version "${@:2}" ;;
   check-go)
     unformatted=$(gofmt -l cmd internal)
     if [[ -n $unformatted ]]; then echo "Run gofmt -w on: $unformatted"; exit 1; fi
@@ -26,6 +26,6 @@ case ${1:-check} in
     (cd web && npm run lint && npm test && npm run build)
     diff -qr web/dist internal/fusiongate/ui ;;
   build-web) exec deploy/build-web.sh ;;
-  check) ./dev check-release "${@:2}"; ./dev check-go; ./dev check-web ;;
+  check) bash dev check-release "${@:2}"; bash dev check-go; bash dev check-web ;;
   *) echo 'Use check, check-go, check-web, check-release, check-version, build-web, bump, bump-major or bump-extra' >&2; exit 2 ;;
 esac

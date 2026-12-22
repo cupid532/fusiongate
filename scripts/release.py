@@ -37,7 +37,7 @@ def check_delta(old, new, paths):
     if old == new and not product:
         return
     if number(new) - number(old) not in STEPS.values():
-        raise ValueError(f'{old} -> {new}: use ./dev bump, bump-major or bump-extra')
+        raise ValueError(f'{old} -> {new}: use bash dev bump, bump-major or bump-extra')
 
 
 def git(*args):

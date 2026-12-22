@@ -21,9 +21,9 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: |
           if [[ -n "$BASE_SHA" ]]; then
-            ./dev check-release --base "$BASE_SHA"
+            bash dev check-release --base "$BASE_SHA"
           else
-            ./dev check-release
+            bash dev check-release
           fi
       - uses: actions/setup-go@v5
         with:
