@@ -1,5 +1,9 @@
 # Changelog
 
+## V3.96
+
+- Automate release checks, version updates and deployment script validation. Add shared developer commands.
+
 ## V3.95
 
 - Keep a single recovery probe in flight when older requests complete late. A cancelled probe releases its own slot for the next request.

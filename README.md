@@ -1,6 +1,6 @@
 # FusionGate
 
-根目录 [`VERSION`](VERSION) 是发布入口，并且必须与 [`internal/fusiongate/version.go`](internal/fusiongate/version.go) 完全一致。所有 Agent 和贡献者在更新前必须遵循 [AGENTS.md](AGENTS.md) 中的版本递增规则。
+开发前请阅读 [AGENTS.md](AGENTS.md)。使用 Bash 和 Python 3.9+ 运行 `bash dev bump`（普通）、`bash dev bump-major`（重大）或 `bash dev bump-extra`（特大）。在 `web/` 运行 `npm ci` 后，回到根目录执行 `bash dev check --base origin/main`；只检查发布文件和部署脚本可用 `bash dev check-release --base origin/main`。安装了 Make 时也可用 `make check` 做不指定基线的全量检查。
 
 面向个人和小型可信团队的**自托管 HTTP AI 聚合网关**。通过一把下游 API Key 访问多个上游，管理鉴权、模型映射、IP 出口、故障转移、用量与请求元数据账本。渠道支持客户端协议时优先透传；需要转换时按渠道接口方式与现有协议桥接能力处理，不保证所有请求控制都可跨协议转换。
 
