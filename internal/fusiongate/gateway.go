@@ -929,7 +929,10 @@ func getBody(r *http.Request) (map[string]any, []byte, error) {
 }
 
 func parseOpenAIUsage(payload map[string]any) Usage {
-	usage := Usage{CostType: "unknown"}
+	usage := Usage{CostType: "unknown", serviceTier: serviceTier(payload["service_tier"])}
+	if kind := payload["type"]; kind == "response.completed" || kind == "response.incomplete" {
+		usage.serviceTier = serviceTier(asMap(payload["response"])["service_tier"])
+	}
 	m, ok := payload["usage"].(map[string]any)
 	if !ok {
 		if response, nested := payload["response"].(map[string]any); nested {
@@ -1004,6 +1007,9 @@ func parseGeminiUsage(payload map[string]any) Usage {
 }
 
 func mergeUsage(dst *Usage, next Usage) {
+	if next.serviceTier != "" {
+		dst.serviceTier = next.serviceTier
+	}
 	if !next.Reported {
 		return
 	}

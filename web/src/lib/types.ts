@@ -235,6 +235,9 @@ export interface RequestLedgerRow {
     upstream_wait_ms?: number
     first_byte_ms?: number
     first_output_ms?: number
+    requested_service_tier?: string
+    forwarded_service_tier?: string
+    observed_service_tier?: string
     downstream_write_ms?: number
     retry_wait_ms?: number
     conversion_prepare_ms?: number

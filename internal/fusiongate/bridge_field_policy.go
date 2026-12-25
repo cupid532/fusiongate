@@ -107,7 +107,7 @@ var bridgeClientFieldPolicy = []bridgeFieldRule{
 	drop("logprobs", wireChat),
 	drop("top_logprobs", wireChat),
 	drop("metadata", wireChat, wireMessages),
-	drop("service_tier", wireChat),
+	keep("service_tier", wireChat, wireResponses),
 
 	// Deliberately conditional rather than plain: a single choice is not a
 	// contract (several are), and store=false is expressible while store=true is
@@ -173,7 +173,8 @@ var bridgeChatFieldPolicy = []bridgeFieldRule{
 	refuse("response_format", "it is a structured-output contract this target cannot honour", wireMessages, wireGemini),
 	drop("reasoning_effort"), drop("prompt_cache_options"), drop("prompt_cache_retention"),
 	drop("client_metadata"), drop("frequency_penalty"), drop("presence_penalty"), drop("seed"),
-	drop("user"), drop("logprobs"), drop("top_logprobs"), drop("metadata"), drop("service_tier"),
+	drop("user"), drop("logprobs"), drop("top_logprobs"), drop("metadata"),
+	keep("service_tier", wireChat, wireResponses), drop("service_tier", wireMessages),
 	drop("stream_options"), drop("n"),
 }
 

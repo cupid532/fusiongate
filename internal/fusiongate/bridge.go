@@ -443,7 +443,6 @@ func bridgeClientToChatFor(client string, raw []byte, path string, opts bridgeOp
 	if err := json.Unmarshal(encoded, &chat); err != nil {
 		return nil, stream, nil, err
 	}
-	delete(chat, "service_tier")
 	chat["messages"] = mergeAssistantToolCalls(anySlice(chat["messages"]))
 	return chat, stream, custom, nil
 }
@@ -542,6 +541,9 @@ func bridgeUpstreamStreams(mode string, clientStream bool) bool {
 
 func bridgeUpstreamBody(target string, chat map[string]any, z resolvedRoute) ([]byte, string, error) {
 	body := cloneMap(chat)
+	if (target == wireChat || target == wireResponses) && body["service_tier"] == "fast" {
+		body["service_tier"] = "priority"
+	}
 	body["model"] = z.Route.UpstreamModel
 	stream, _ := chat["stream"].(bool)
 	if normalizeOutputMode(z.Provider.OutputMode) != outputAuto {
@@ -600,6 +602,9 @@ func chatToResponsesBody(chat []byte, z resolvedRoute) ([]byte, error) {
 		return nil, err
 	}
 	body["instructions"] = strings.Join(instructions, "\n\n")
+	if tier := source["service_tier"]; tier != nil {
+		body["service_tier"] = tier
+	}
 	if cacheKey := source["prompt_cache_key"]; cacheKey != nil {
 		body["prompt_cache_key"] = cacheKey
 	}
@@ -943,6 +948,7 @@ type bufferedReadCloser struct {
 }
 
 type chatChunkEmitter struct {
+	tier    string
 	w       io.Writer
 	id      string
 	model   string
@@ -951,6 +957,9 @@ type chatChunkEmitter struct {
 
 func (e *chatChunkEmitter) chunk(delta map[string]any, finish any, usage map[string]any) error {
 	payload := map[string]any{"id": e.id, "object": "chat.completion.chunk", "created": e.created, "model": e.model}
+	if e.tier != "" {
+		payload["service_tier"] = e.tier
+	}
 	if delta != nil || finish != nil {
 		if delta == nil {
 			delta = map[string]any{}
@@ -1099,6 +1108,7 @@ func (e *chatChunkEmitter) fromResponsesSSE(r io.Reader) error {
 			return true, errors.New("upstream response incomplete")
 		case "response.completed":
 			response := asMap(data["response"])
+			e.tier = serviceTier(response["service_tier"])
 			finish := "stop"
 			if len(calls) > 0 {
 				finish = "tool_calls"
@@ -1222,6 +1232,7 @@ func (e *chatChunkEmitter) fromCompleted(target string, r io.Reader) error {
 		}
 		var source map[string]any
 		_ = json.Unmarshal(body, &source)
+		chat["service_tier"] = source["service_tier"]
 		usage := asMap(source["usage"])
 		chat["usage"] = chatUsage(num(usage["input_tokens"]), num(asMap(usage["input_tokens_details"])["cached_tokens"]), num(usage["output_tokens"]), num(asMap(usage["output_tokens_details"])["reasoning_tokens"]))
 	case wireMessages:
@@ -1235,6 +1246,7 @@ func (e *chatChunkEmitter) fromCompleted(target string, r io.Reader) error {
 			return err
 		}
 	}
+	e.tier = serviceTier(chat["service_tier"])
 	choices := anySlice(chat["choices"])
 	if len(choices) == 0 {
 		return errors.New("upstream response contained no choices")
@@ -1395,6 +1407,7 @@ func writeChatStream(w http.ResponseWriter, r io.Reader, rid string) attemptResu
 
 // responsesStream renders chat chunks as an incremental Responses event stream.
 type responsesStream struct {
+	tier     string
 	out      *lazyStream
 	model    string
 	id       string
@@ -1445,6 +1458,9 @@ func (s *responsesStream) response(status string) map[string]any {
 		output = append(output, s.items[index])
 	}
 	response := map[string]any{"id": s.id, "object": "response", "created_at": s.created, "status": status, "model": s.model, "output": output, "parallel_tool_calls": true}
+	if s.tier != "" {
+		response["service_tier"] = s.tier
+	}
 	if s.usage != nil {
 		response["usage"] = s.usage
 	}
@@ -1535,6 +1551,9 @@ func (s *responsesStream) closeCall(item *responsesOpenItem) error {
 }
 
 func (s *responsesStream) consume(chunk map[string]any) error {
+	if tier := serviceTier(chunk["service_tier"]); tier != "" {
+		s.tier = tier
+	}
 	if usage := asMap(chunk["usage"]); usage != nil {
 		s.usage = map[string]any{
 			"input_tokens": num(usage["prompt_tokens"]), "output_tokens": num(usage["completion_tokens"]),
@@ -1733,6 +1752,9 @@ func (run *inferenceRun) bridgeAttempt(w http.ResponseWriter, r *http.Request, z
 			// conversion had to leave behind, so an operator can see it in the
 			// console instead of attaching a capture proxy to a live client.
 			a.auditBridgeDrops(z, client, chat, opts)
+			if a.bridgeFields != nil && target == wireMessages && chat["service_tier"] != nil {
+				a.recordBridgeField(z, client, "service_tier", bridgeDispositionDropped, "")
+			}
 			run.noteLostContracts(chat, opts)
 			if d := diagnosticFor(r.Context()); d != nil {
 				d.conversion(time.Since(conversionStart))

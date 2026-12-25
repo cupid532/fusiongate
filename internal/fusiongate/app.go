@@ -264,6 +264,7 @@ type APIKey struct {
 }
 
 type Usage struct {
+	serviceTier                      string
 	Input, Output, Cached, Reasoning int64
 	CostMicros                       int64
 	CostType                         string

@@ -246,6 +246,9 @@ func compatibleResponsesFromChat(body []byte, publicModel string, stream bool) (
 			"output_tokens_details": map[string]any{"reasoning_tokens": reasoningTokens},
 		},
 	}
+	if tier := serviceTier(chat["service_tier"]); tier != "" {
+		response["service_tier"] = tier
+	}
 	if incomplete != nil {
 		response["incomplete_details"] = incomplete
 	}

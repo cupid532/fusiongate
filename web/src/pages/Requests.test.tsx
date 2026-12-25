@@ -237,6 +237,13 @@ describe("Requests filters", () => {
     expect(screen.getByText("等待上游响应")).toBeTruthy()
   })
 
+  it.each([["priority", "priority · Fast"], ["default", "default"], [undefined, "未知"]])("shows reported tier %s independently of requested Fast", async (observed, label) => {
+    list.mockReturnValue({ ...page([5], 1), items: [{ ...row(5), diagnostics: { requested_service_tier: "fast", forwarded_service_tier: "priority", observed_service_tier: observed, termination_reason: "completed" } }] })
+    mount()
+    fireEvent.click((await screen.findByText("model-5")).closest("tr")!)
+    expect(screen.getByText("上游实际等级").nextElementSibling?.textContent).toBe(label)
+  })
+
   it("shows optional phase diagnostics without inventing missing timings", async () => {
     list.mockReturnValue({ ...page([5], 1), items: [{ ...row(5), upstream_protocol: "openai_responses", diagnostics: { connection_wait_ms: 12, upstream_wait_ms: 140, first_byte_ms: 155, downstream_write_ms: 2, retry_wait_ms: 0, connection_reused: true, termination_reason: "completed" } }] })
     mount()
