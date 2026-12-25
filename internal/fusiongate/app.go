@@ -5,6 +5,7 @@ import (
 	"crypto/aes"
 	"crypto/cipher"
 	"crypto/hmac"
+	"crypto/pbkdf2"
 	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
@@ -1117,20 +1118,11 @@ func randomBytes(n int) []byte {
 	return b
 }
 func passwordHash(password string, salt []byte) string { // PBKDF2-HMAC-SHA256, 310k iterations
-	hlen := 32
-	out := make([]byte, hlen)
-	prev := append(append([]byte{}, salt...), 0, 0, 0, 1)
-	u := hmac.New(sha256.New, []byte(password))
-	u.Write(prev)
-	x := u.Sum(nil)
-	copy(out, x)
-	for i := 1; i < 310000; i++ {
-		u = hmac.New(sha256.New, []byte(password))
-		u.Write(x)
-		x = u.Sum(nil)
-		for j := range out {
-			out[j] ^= x[j]
-		}
+	// crypto/pbkdf2 produces the same 32-byte output as the former hand-rolled
+	// loop, so existing stored hashes still verify; it is just far faster.
+	out, err := pbkdf2.Key(sha256.New, password, salt, 310000, 32)
+	if err != nil {
+		panic(err)
 	}
 	return base64.RawStdEncoding.EncodeToString(salt) + ":" + base64.RawStdEncoding.EncodeToString(out)
 }
