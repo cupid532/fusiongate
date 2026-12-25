@@ -7,8 +7,6 @@ import type { Provider } from "@/lib/types"
 
 vi.mock("@formkit/auto-animate/react", () => ({ useAutoAnimate: () => [undefined] }))
 vi.mock("@/lib/notify", () => ({ notify: vi.fn(), notifySuccess: vi.fn(), notifyError: vi.fn(), reportUnauthorized: vi.fn() }))
-// jsdom cannot start a download; keep the real api/apiDownload, stub only the save.
-vi.mock("@/lib/api", async (importOriginal) => ({ ...await importOriginal<typeof import("@/lib/api")>(), saveBlob: vi.fn() }))
 
 const claude = {
   id: 4, name: "Claude One", type: "claude_oauth", auth_kind: "oauth",
