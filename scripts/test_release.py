@@ -32,6 +32,17 @@ class ReleaseTests(unittest.TestCase):
             self.assertIn('bash dev check', text, f'{name} must call the local verification command')
             self.assertNotIn('go test -race', text, f'{name} must not duplicate the dev check test command')
 
+    def test_no_tracked_secrets_or_deployment_data(self):
+        result = subprocess.run(['git', 'ls-files'], capture_output=True, text=True)
+        if result.returncode != 0:
+            self.skipTest('git metadata unavailable')
+        for path in result.stdout.splitlines():
+            if path == '.env.example':
+                continue
+            forbidden = (path == '.env' or path.startswith('.env.') or path.startswith('data/')
+                         or path.endswith(('.db', '.db-wal', '.db-shm')))
+            self.assertFalse(forbidden, f'tracked forbidden path: {path}')
+
     def test_mismatches(self):
         for root, log in [('V3.94', '## V3.95'), ('V3.95', '## V3.94\n## V3.95'),
                           ('V3.95', '## V3.95\n## V3.95')]:
