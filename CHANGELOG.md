@@ -1,5 +1,11 @@
 # Changelog
 
+## V3.98
+
+- Align the Chat bridge field policy with the Responses and Messages converters, so `stop`, `reasoning_effort`, cache and parallel-tool hints are only marked kept where they survive conversion. Add a behavioural matrix test for every kept field.
+- Centralize Grok browser user-agent metadata and OAuth client identifiers, and pin the default Codex client version in tests.
+- Move shared Vitest jsdom stubs (localStorage, matchMedia, downloads, scroll) into one setup file so Node 25 and individual tests no longer need workarounds.
+
 ## V3.97
 
 - Follow explicit OpenAI Fast requests across Chat and Responses bridges, including Codex. Show requested, forwarded and upstream-reported service tiers in request diagnostics.
