@@ -194,7 +194,7 @@ func (a *App) exchangeDPoPToken(ctx context.Context, ssoToken string, key *ecdsa
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("Origin", "https://console.x.ai")
 	req.Header.Set("Referer", "https://console.x.ai/")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", grokBrowserUserAgent)
 	req.Header.Set("Cookie", "sso="+ssoToken+"; sso-rw="+ssoToken)
 
 	resp, err := cloudflareBypassClient().Do(req)

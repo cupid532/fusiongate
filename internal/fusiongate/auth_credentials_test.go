@@ -1038,6 +1038,47 @@ func TestCodexCLIVersionCanBeOverridden(t *testing.T) {
 	}
 }
 
+func TestCodexClientVersionDefault(t *testing.T) {
+	t.Setenv("FUSIONGATE_CODEX_CLI_VERSION", "")
+	// An assertion against the config constant alone would miss a stale default.
+	const supportedClient = "0.153.4"
+	req := httptest.NewRequest(http.MethodGet, "https://chatgpt.com/backend-api/codex/models", nil)
+	setCodexClientHeaders(req.Header)
+	if got := req.Header.Get("Originator"); got != "codex_cli_rs" {
+		t.Fatalf("Originator=%q", got)
+	}
+	if got := req.Header.Get("User-Agent"); got != "codex_cli_rs/"+supportedClient {
+		t.Fatalf("User-Agent=%q", got)
+	}
+	urls, err := discoveryURLs(discoveryProvider{Type: "codex_oauth", BaseURL: "https://chatgpt.com/backend-api/codex"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(urls) != 1 || urls[0] != "https://chatgpt.com/backend-api/codex/models?client_version="+supportedClient {
+		t.Fatalf("urls=%v", urls)
+	}
+}
+
+func TestGrokClientIdentifierCanBeOverridden(t *testing.T) {
+	t.Setenv("FUSIONGATE_GROK_CLI_VERSION", "")
+	t.Setenv("FUSIONGATE_GROK_CLIENT_IDENTIFIER", "grok-custom")
+	req := httptest.NewRequest(http.MethodGet, "https://gateway.example/v1/models", nil)
+	setGrokClientHeaders(req.Header)
+	if got := req.Header.Get("X-Grok-Client-Identifier"); got != "grok-custom" {
+		t.Fatalf("X-Grok-Client-Identifier=%q", got)
+	}
+	if got := req.Header.Get("User-Agent"); got != "grok-custom/1.0.89 (linux; x86_64)" {
+		t.Fatalf("User-Agent=%q", got)
+	}
+}
+
+func TestGrokBrowserUserAgentIsPinned(t *testing.T) {
+	const supported = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+	if grokBrowserUserAgent != supported {
+		t.Fatalf("grokBrowserUserAgent=%q, want %s", grokBrowserUserAgent, supported)
+	}
+}
+
 func TestNormalizedOpenAIBodyOmitsStreamOptionsForCodex(t *testing.T) {
 	raw := []byte(`{"model":"public-model","stream":true,"stream_options":{"include_usage":true}}`)
 	body, err := normalizedOpenAIBody(raw, "upstream-model", true, false)

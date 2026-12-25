@@ -39,7 +39,7 @@ func (a *App) consoleProxy(w http.ResponseWriter, r *http.Request, raw []byte, z
 	}
 	req.Header.Set("Origin", "https://console.x.ai")
 	req.Header.Set("Referer", "https://console.x.ai/")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", grokBrowserUserAgent)
 
 	if err := setConsoleDPoPAuth(req, session); err != nil {
 		return attemptResult{Status: http.StatusInternalServerError, Reason: "dpop_proof_failed", Err: err}
@@ -104,7 +104,7 @@ func (a *App) consoleChatProxy(w http.ResponseWriter, r *http.Request, raw []byt
 	}
 	req.Header.Set("Origin", "https://console.x.ai")
 	req.Header.Set("Referer", "https://console.x.ai/")
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36")
+	req.Header.Set("User-Agent", grokBrowserUserAgent)
 
 	if err := setConsoleDPoPAuth(req, session); err != nil {
 		return attemptResult{Status: http.StatusInternalServerError, Reason: "dpop_proof_failed", Err: err}
