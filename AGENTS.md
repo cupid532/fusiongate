@@ -1,6 +1,7 @@
 # FusionGate
 
-- Bump once per product update with `bash dev bump` unless a major or extraordinary update was requested (`bump-major` or `bump-extra`). Replace the changelog placeholder. A version-only correction needs no further bump. Keep the sidebar wired to `fusiongate.Version`; test changes to release behavior.
-- Before pushing, run `bash dev check --base origin/main` with web dependencies installed. If Go is outdated, use a patched toolchain compatible with `go.mod` and CGO. For console changes, edit `web/`, run `bash dev build-web` and commit the embedded assets too.
-- Never commit credentials, secrets, `.env` files, databases or deployment data.
-- Commit and push before deploying through `deploy/deploy-from-origin.sh`. Never edit deployed app or release trees or bypass deployment checks. Keep production in sync with `origin/main` except during deliberate rollback. Verify `/healthz` reports the intended version and real commit on `origin/main`.
+| Rule | Enforced by |
+| --- | --- |
+| Never commit credentials, secrets, `.env` files, databases or deployment data. | `.gitignore`; `scripts/test_release.py::test_no_tracked_secrets_or_deployment_data` |
+| Never edit deployed app or release trees or bypass deployment checks. Keep production in sync with `origin/main` except during deliberate rollback. | `deploy/deploy-from-origin.sh`; `dev check-release` |
+| Verify with `bash dev check`; CI runs the same command. | `dev`; `.github/workflows/ci.yml`; `.github/workflows/container.yml`; `scripts/test_release.py::test_ci_runs_the_same_repository_check` |

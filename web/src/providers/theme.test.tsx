@@ -1,17 +1,11 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
-import { afterEach, expect, it } from "vitest"
+import { fireEvent, render, screen } from "@testing-library/react"
+import { expect, it } from "vitest"
 import { ThemeProvider, useTheme } from "./theme"
 
 function Probe() {
   const { theme, toggle } = useTheme()
   return <button onClick={toggle}>{theme}</button>
 }
-
-afterEach(() => {
-  cleanup()
-  localStorage.clear()
-  document.documentElement.classList.remove("dark")
-})
 
 it("uses a light fallback without persisting an implicit preference", () => {
   render(<ThemeProvider><Probe /></ThemeProvider>)

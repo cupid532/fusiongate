@@ -31,9 +31,12 @@ def validate(version, root, log):
         raise ValueError(f'CHANGELOG.md must start with a unique ## {version} release')
 
 
+def is_product_path(path):
+    return not (path.endswith('.md') or path == 'dev' or path.startswith(('deploy/', 'docs/', 'scripts/', '.github/')))
+
+
 def check_delta(old, new, paths):
-    product = any(not p.endswith('.md') and not p.startswith(('.github/', 'docs/'))
-                  for p in paths)
+    product = any(is_product_path(path) for path in paths)
     if old == new and not product:
         return
     if number(new) - number(old) not in STEPS.values():

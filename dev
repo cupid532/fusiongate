@@ -18,12 +18,14 @@ case ${1:-check} in
     python3 -B scripts/test_release.py
     bash dev check-version "${@:2}" ;;
   check-go)
-    unformatted=$(gofmt -l cmd internal)
+    unformatted=$(gofmt -l .)
     if [[ -n $unformatted ]]; then echo "Run gofmt -w on: $unformatted"; exit 1; fi
     go vet ./...
-    go test ./... ;;
+    go test -race -shuffle=on -count=1 -timeout=20m ./...
+    test -z "$(go mod tidy -diff)"
+    go build ./... ;;
   check-web)
-    (cd web && npm run lint && npm test && npm run build)
+    (cd web && npm ci && npm run lint && npm test && npm run build)
     diff -qr web/dist internal/fusiongate/ui ;;
   build-web) exec deploy/build-web.sh ;;
   check) bash dev check-release "${@:2}"; bash dev check-go; bash dev check-web ;;

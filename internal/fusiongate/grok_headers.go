@@ -15,6 +15,10 @@ import (
 const defaultGrokCLIVersion = "1.0.89"
 const defaultGrokClientIdentifier = "grok-shell"
 
+// Grok's web and console endpoints share one browser compatibility profile.
+// Keeping it here means an upstream browser-version bump updates every flow.
+const grokBrowserUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36"
+
 func grokCLIVersion() string {
 	if value := strings.TrimSpace(os.Getenv("FUSIONGATE_GROK_CLI_VERSION")); value != "" {
 		return value
@@ -35,5 +39,5 @@ func setGrokClientHeaders(header http.Header) {
 	header.Set("x-grok-client-version", version)
 	header.Set("x-grok-client-identifier", grokClientIdentifier())
 	header.Set("x-grok-client-mode", "headless")
-	header.Set("User-Agent", "grok-shell/"+version+" (linux; x86_64)")
+	header.Set("User-Agent", grokClientIdentifier()+"/"+version+" (linux; x86_64)")
 }
