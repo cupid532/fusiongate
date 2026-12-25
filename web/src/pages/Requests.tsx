@@ -856,6 +856,11 @@ export function Requests() {
                                     <div><div className="text-muted-foreground">上游路径</div><div className="break-all font-mono">{r.upstream_path || "---"}</div></div>
                                     <div><div className="text-muted-foreground">上游协议</div><div className="font-mono">{r.upstream_protocol || "---"}</div></div>
                                     {r.diagnostics && <>
+                                      {(r.diagnostics.requested_service_tier || r.diagnostics.observed_service_tier) && <>
+                                        <div><div className="text-muted-foreground">请求等级</div><div className="font-mono">{r.diagnostics.requested_service_tier || "未指定"}</div></div>
+                                        <div><div className="text-muted-foreground">转发等级</div><div className="font-mono">{r.diagnostics.forwarded_service_tier || "未指定"}</div></div>
+                                        <div><div className="text-muted-foreground">上游实际等级</div><div className="font-mono">{r.diagnostics.observed_service_tier || "未知"}{["fast", "priority"].includes(r.diagnostics.observed_service_tier || "") && " · Fast"}</div></div>
+                                      </>}
                                       <div><div className="text-muted-foreground">终止原因</div><div className="font-mono">{r.diagnostics.termination_reason || "---"}</div></div>
                                       {r.diagnostics.timeout_phase && <div><div className="text-muted-foreground">超时阶段</div><div>{timeoutPhases[r.diagnostics.timeout_phase] ?? r.diagnostics.timeout_phase}</div></div>}
                                       <div><div className="text-muted-foreground">连接复用</div><div>{r.diagnostics.connection_reused ? "是" : "否"}</div></div>

@@ -63,7 +63,8 @@ func TestAuditRecordsDroppedFieldsOnly(t *testing.T) {
 		"model":                 "m",
 		"messages":              []any{},
 		"prompt_cache_options":  map[string]any{"ttl": "30m"},
-		"service_tier":          "auto",
+		"service_tier":          "auto", // kept on OpenAI bridges
+		"metadata":              map[string]any{"key": "value"},
 		"prompt_cache_key":      "abc", // kept, not dropped
 		"some_future_parameter": true,  // never reaches here; it would be refused
 	}, bridgeOptions{})

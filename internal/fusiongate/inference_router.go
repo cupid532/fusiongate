@@ -92,6 +92,10 @@ func (a *App) inference(w http.ResponseWriter, r *http.Request, key authKey) {
 		a.log.Error("inference settings", "error", err)
 		settings = defaultInferenceSettings()
 	}
+	var requestFields map[string]any
+	if json.Unmarshal(raw, &requestFields) != nil {
+		requestFields = nil
+	}
 	run := inferenceRun{
 		app:       a,
 		key:       key,
@@ -103,11 +107,14 @@ func (a *App) inference(w http.ResponseWriter, r *http.Request, key authKey) {
 		raw:       raw,
 		clientIP:  requestClientIP(r),
 		settings:  settings,
-		reasoning: requestReasoningEffortFromRaw(raw),
+		reasoning: requestReasoningEffort(requestFields),
 		startedAt: time.Now(),
 		geminiSSE: isGemini && r.URL.Query().Get("alt") == "sse",
 	}
 
+	if path == "/v1/chat/completions" || path == "/v1/responses" {
+		run.tier = serviceTier(requestFields["service_tier"])
+	}
 	// Strict task stickiness needs a client-declared task identifier. Without one
 	// request-level failover still works; only the cross-turn binding is absent.
 	taskHash, taskSource, _ := inferenceTaskIdentity(r, key, a.keyMaterial)
@@ -167,6 +174,7 @@ type inferenceRun struct {
 	raw        []byte
 	clientIP   string
 	reasoning  string
+	tier       string
 	settings   inferenceSettings
 	startedAt  time.Time
 	plan       inferencePlan
@@ -401,7 +409,7 @@ func (run *inferenceRun) execute(w http.ResponseWriter, r *http.Request) {
 			adapter := inferenceAdapterID(z, run.path)
 			run.recordAttempt(id, z, adapter, run.attempts, index, attempt)
 
-			diagnostics := &attemptDiagnostics{start: started, RetryWaitMS: run.retryWait.Milliseconds()}
+			diagnostics := &attemptDiagnostics{RequestedServiceTier: run.tier, start: started, RetryWaitMS: run.retryWait.Milliseconds()}
 			run.retryWait = 0
 			attemptContext, window := newInferenceAttemptWindow(r.Context(), waitDeadline)
 			attemptRequest := r.WithContext(context.WithValue(attemptContext, diagnosticsKey{}, diagnostics))
@@ -520,6 +528,7 @@ func (run *inferenceRun) execute(w http.ResponseWriter, r *http.Request) {
 			// Passthrough usage comes from the passive tap and bridged usage from
 			// the adapter; both are already priced. A channel that reports no
 			// usage stays explicitly unknown rather than reading as free.
+			diagnostics.ObservedServiceTier = result.Usage.serviceTier
 			usage := result.Usage
 			if usage.CostType == "" {
 				usage.CostType = "unknown"
@@ -938,7 +947,8 @@ func (run *inferenceRun) nativeBody(z resolvedRoute) []byte {
 		return run.raw // The upstream model goes in the URL, not in the payload.
 	}
 	upstream := strings.TrimSpace(z.Route.UpstreamModel)
-	if upstream == "" || upstream == run.requestedModel() {
+	rewriteTier := run.tier == "fast"
+	if !rewriteTier && (upstream == "" || upstream == run.requestedModel()) {
 		return run.raw
 	}
 	var body map[string]json.RawMessage
@@ -948,7 +958,12 @@ func (run *inferenceRun) nativeBody(z resolvedRoute) []byte {
 	if _, ok := body["model"]; !ok {
 		return run.raw
 	}
-	body["model"], _ = json.Marshal(upstream)
+	if upstream != "" {
+		body["model"], _ = json.Marshal(upstream)
+	}
+	if rewriteTier {
+		body["service_tier"] = json.RawMessage(`"priority"`)
+	}
 	encoded, err := json.Marshal(body)
 	if err != nil {
 		return run.raw
@@ -1116,6 +1131,14 @@ func (a *App) inferenceSend(incoming *http.Request, raw []byte, z resolvedRoute,
 	clone.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 	if transport, ok := client.Transport.(*http.Transport); ok && !bridged {
 		clone.Transport = a.nativeTransport(transport)
+	}
+	if diagnostics != nil && diagnostics.RequestedServiceTier != "" && (path == "/v1/chat/completions" || path == "/v1/responses" || path == "/responses") {
+		var sent struct {
+			Tier string `json:"service_tier"`
+		}
+		if json.Unmarshal(raw, &sent) == nil {
+			diagnostics.preparedTier = serviceTier(sent.Tier)
+		}
 	}
 	resp, err := clone.Do(req)
 	if err != nil {

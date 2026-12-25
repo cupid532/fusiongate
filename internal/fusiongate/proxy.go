@@ -210,9 +210,7 @@ func (o *sseUsageObserver) observeEvent(event []byte) {
 		return
 	}
 	usage := parseUsagePayload(o.usageFormat, decoded)
-	if usage.Reported {
-		mergeUsage(&o.usage, usage)
-	}
+	mergeUsage(&o.usage, usage)
 }
 
 func sseEventPayloads(body []byte) []string {

@@ -10,7 +10,22 @@ import (
 )
 
 type diagnosticsKey struct{}
+
+// Only persist known wire values, never arbitrary client or provider text.
+func serviceTier(value any) string {
+	tier, _ := value.(string)
+	switch tier {
+	case "fast", "priority", "auto", "default", "flex", "scale":
+		return tier
+	}
+	return ""
+}
+
 type attemptDiagnostics struct {
+	RequestedServiceTier  string `json:"requested_service_tier,omitempty"`
+	ForwardedServiceTier  string `json:"forwarded_service_tier,omitempty"`
+	ObservedServiceTier   string `json:"observed_service_tier,omitempty"`
+	preparedTier          string
 	mu                    sync.Mutex
 	start                 time.Time
 	gotConn, wroteRequest time.Time
@@ -42,7 +57,14 @@ func (d *attemptDiagnostics) trace() *httptrace.ClientTrace {
 			d.ConnectionWaitMS = &ms
 			d.ConnectionReused = info.Reused
 		},
-		WroteRequest: func(httptrace.WroteRequestInfo) { d.mu.Lock(); d.wroteRequest = time.Now(); d.mu.Unlock() },
+		WroteRequest: func(info httptrace.WroteRequestInfo) {
+			d.mu.Lock()
+			d.wroteRequest = time.Now()
+			if info.Err == nil {
+				d.ForwardedServiceTier = d.preparedTier
+			}
+			d.mu.Unlock()
+		},
 		GotFirstResponseByte: func() {
 			d.mu.Lock()
 			defer d.mu.Unlock()

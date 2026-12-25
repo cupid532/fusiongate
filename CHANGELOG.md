@@ -1,5 +1,9 @@
 # Changelog
 
+## V3.97
+
+- Follow explicit OpenAI Fast requests across Chat and Responses bridges, including Codex. Show requested, forwarded and upstream-reported service tiers in request diagnostics.
+
 ## V3.96
 
 - Automate release checks, version updates and deployment script validation. Add shared developer commands.
