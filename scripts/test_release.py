@@ -23,8 +23,14 @@ class ReleaseTests(unittest.TestCase):
         for new in ('V3.95', 'V3.94', 'V3.97'):
             with self.assertRaises(ValueError):
                 r.check_delta('V3.95', new, ['internal/fusiongate/gateway.go'])
-        r.check_delta('V3.95', 'V3.95', ['README.md'])
+        r.check_delta('V3.95', 'V3.95', ['README.md', 'dev', 'scripts/release.py', 'deploy/install.sh'])
         r.check_delta('V3.95', 'V3.96', ['web/src/main.tsx'])
+
+    def test_ci_runs_the_same_repository_check(self):
+        for name in ('.github/workflows/ci.yml', '.github/workflows/container.yml'):
+            text = Path(name).read_text()
+            self.assertIn('bash dev check', text, f'{name} must call the local verification command')
+            self.assertNotIn('go test -race', text, f'{name} must not duplicate the dev check test command')
 
     def test_mismatches(self):
         for root, log in [('V3.94', '## V3.95'), ('V3.95', '## V3.94\n## V3.95'),
