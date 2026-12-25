@@ -85,7 +85,7 @@ var bridgeClientFieldPolicy = []bridgeFieldRule{
 	keep("parallel_tool_calls", wireChat, wireResponses),
 	keep("stop", wireChat),
 	keep("stop_sequences", wireMessages),
-	drop("reasoning_effort", wireChat),
+	keep("reasoning_effort", wireChat),
 	drop("thinking", wireMessages), // an extended budget only the native API honours
 	drop("top_k", wireMessages),
 
@@ -154,16 +154,18 @@ var bridgeClientFieldPolicy = []bridgeFieldRule{
 }
 
 // bridgeChatFieldPolicy is the policy for the intermediate Chat body, applied
-// before it is converted into the target protocol. One list covers every target:
-// a target that cannot express one of these fields drops it during its own
-// conversion, and a Chat target returns before this check runs.
+// before it is converted into the target protocol. Rules are protocol-scoped:
+// keep is only declared where the target's converter actually carries the
+// field. A Chat target returns before this check runs.
 var bridgeChatFieldPolicy = []bridgeFieldRule{
 	keep("model"), keep("messages"), keep("stream"), keep("tools"), keep("tool_choice"),
-	keep("temperature"), keep("top_p"), keep("max_tokens"), keep("max_completion_tokens"), keep("stop"),
-	// Carried by the Responses converter, which is the target that expresses
-	// them; the Messages converter leaves them behind, and a disposition states
-	// the best case rather than the worst.
-	keep("prompt_cache_key"), keep("parallel_tool_calls"),
+	keep("temperature"), keep("top_p"), keep("max_tokens"), keep("max_completion_tokens"),
+	// Messages calls them stop_sequences; Responses has no stop parameter.
+	keep("stop", wireChat, wireMessages), drop("stop", wireResponses),
+	// Carried by the Responses converter; the Messages converter has no
+	// equivalent and drops them.
+	keep("prompt_cache_key", wireChat, wireResponses), drop("prompt_cache_key", wireMessages),
+	keep("parallel_tool_calls", wireChat, wireResponses), drop("parallel_tool_calls", wireMessages),
 	keep("store", wireResponses),
 	drop("store", wireMessages),
 	// Chat response_format maps to Responses text.format; Messages and Gemini
@@ -171,7 +173,9 @@ var bridgeChatFieldPolicy = []bridgeFieldRule{
 	// the caller accepted the loss).
 	keep("response_format", wireChat, wireResponses),
 	refuse("response_format", "it is a structured-output contract this target cannot honour", wireMessages, wireGemini),
-	drop("reasoning_effort"), drop("prompt_cache_options"), drop("prompt_cache_retention"),
+	// Responses maps reasoning_effort to reasoning.effort; Messages cannot.
+	keep("reasoning_effort", wireChat, wireResponses), drop("reasoning_effort", wireMessages),
+	drop("prompt_cache_options"), drop("prompt_cache_retention"),
 	drop("client_metadata"), drop("frequency_penalty"), drop("presence_penalty"), drop("seed"),
 	drop("user"), drop("logprobs"), drop("top_logprobs"), drop("metadata"),
 	keep("service_tier", wireChat, wireResponses), drop("service_tier", wireMessages),
