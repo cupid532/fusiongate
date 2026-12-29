@@ -1,5 +1,9 @@
 # Changelog
 
+## V3.99
+
+- Shorten the Key egress label to “直连” and remove the repeated direct route in the effective egress display.
+
 ## V3.98
 
 - Align the Chat bridge field policy with the Responses and Messages converters, so `stop`, `reasoning_effort`, cache and parallel-tool hints are only marked kept where they survive conversion. Add a behavioural matrix test for every kept field.

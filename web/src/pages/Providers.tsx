@@ -210,7 +210,7 @@ export function Providers() {
     </CardContent></Card>
     <div className="mt-3 flex flex-wrap items-start justify-between gap-3 text-xs text-muted-foreground">
       <span>当前显示 {filtered.length} 个 · 共 {visibleProviders.length} 个 API 渠道。勾选多行可批量设置出口、优先级、分组与启停。</span>
-      <details className="max-w-xl"><summary className="flex cursor-pointer items-center gap-1 hover:text-foreground"><Info className="h-3.5 w-3.5" />调度顺序与出口规则</summary><div className="mt-2 space-y-1 rounded-lg border bg-card p-3 leading-relaxed"><p>{routing ? ROUTING_STRATEGY_HELP[routing.strategy] : "优先级从高到低，同优先级按全局位置排序。"}</p><p>拖动排序只调整同优先级的全局位置，不能跨越更高优先级。某次请求的实际尝试顺序以请求账本为准。</p><p>列表显示渠道默认出口；Key 的独立节点与强制直连不会被它覆盖。</p></div></details>
+      <details className="max-w-xl"><summary className="flex cursor-pointer items-center gap-1 hover:text-foreground"><Info className="h-3.5 w-3.5" />调度顺序与出口规则</summary><div className="mt-2 space-y-1 rounded-lg border bg-card p-3 leading-relaxed"><p>{routing ? ROUTING_STRATEGY_HELP[routing.strategy] : "优先级从高到低，同优先级按全局位置排序。"}</p><p>拖动排序只调整同优先级的全局位置，不能跨越更高优先级。某次请求的实际尝试顺序以请求账本为准。</p><p>列表显示渠道默认出口；Key 的独立节点与直连不会被它覆盖。</p></div></details>
     </div>
     <ProviderDialog open={dialogOpen} onOpenChange={setDialogOpen} provider={editing} initialSection={initialSection} />
     <ProviderEgressDialog open={egressIds.length > 0} onOpenChange={(open) => { if (!open) setEgressIds([]) }} providerIds={egressIds} onApplied={clearApplied} />
