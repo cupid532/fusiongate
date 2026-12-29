@@ -487,10 +487,10 @@ export function Requests() {
       <Card className="mb-4">
         <CardContent className="p-4">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-            <div className="flex min-w-0 flex-1 items-center gap-4">
+            <div className="grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-center gap-3 sm:flex sm:gap-4">
               <HardDrive className="h-4 w-4 shrink-0 text-muted-foreground" />
               <div className="min-w-0 flex-1">
-                <div className="flex items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span className="text-muted-foreground">请求容量</span>
                   <span className="tabular-nums text-muted-foreground">
                     当前 {ledger?.used_mb ?? "—"} MB / 上限 {maxMb} MB
@@ -505,7 +505,7 @@ export function Requests() {
                 </div>
                 {ledger?.capped && <p className="mt-1 text-xs text-destructive">已超出容量上限，后台会自动裁剪最旧记录。</p>}
               </div>
-              <div className="flex shrink-0 items-center gap-1.5">
+              <div className="col-span-2 flex flex-wrap items-center gap-1.5 sm:shrink-0">
                 <Input
                   aria-label="请求账本容量上限（MB）"
                   type="number"

@@ -1,5 +1,9 @@
 # Changelog
 
+## V4.03
+
+- Redesign shared console navigation, forms, gateway overview, channel health and sign-in for light and dark themes.
+
 ## V4.02
 
 - Refine console contrast and motion, share live request clocks and pause display timers in hidden tabs.

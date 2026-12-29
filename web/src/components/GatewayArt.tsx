@@ -15,9 +15,9 @@ export function GatewayArt() {
             : `M-10 ${from} H${x} q16 0 28 ${-12 * bundle} l127 ${-127 * bundle} q12 ${-12 * bundle} 28 ${-12 * bundle} H${end} q16 0 28 ${12 * bundle} l76 ${76 * bundle} q12 ${12 * bundle} 28 ${12 * bundle} H650`
           return (
             <g key={bundle + "-" + i}>
-              <path d={d} stroke={accent ? "#ff672d" : bundle === 0 ? "#b6bbb8" : "#686e6d"} strokeWidth={accent ? 3 : 1.2} />
-              {i === 5 && <circle cx={bundle === 0 ? 378 : 69} cy={from} r="5" fill="#202224" stroke="#ff733c" strokeWidth="2.5" />}
-              {bundle !== 0 && i === 5 && <circle cx="615" cy={to} r="4" fill="#202224" stroke="#c3c9c8" strokeWidth="2" />}
+              <path d={d} stroke={accent ? "#ff672d" : bundle === 0 ? "#c7cdff" : "#737db9"} strokeWidth={accent ? 3 : 1.2} />
+              {i === 5 && <circle cx={bundle === 0 ? 378 : 69} cy={from} r="5" fill="#191d40" stroke="#ff733c" strokeWidth="2.5" />}
+              {bundle !== 0 && i === 5 && <circle cx="615" cy={to} r="4" fill="#191d40" stroke="#b8c4ff" strokeWidth="2" />}
             </g>
           )
         })

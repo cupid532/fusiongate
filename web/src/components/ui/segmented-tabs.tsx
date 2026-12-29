@@ -18,18 +18,18 @@ export function SegmentedTabs<T extends string>({
   className?: string
 }) {
   return (
-    <div role="tablist" className={cn("inline-flex flex-wrap items-center gap-0.5 rounded-lg border bg-muted/60 p-0.5", className)}>
+    <div role="tablist" className={cn("inline-flex flex-wrap items-center gap-1 rounded-xl bg-muted p-1", className)}>
       {tabs.map((tab) => {
         const active = tab.value === value
         return (
           <button
             key={tab.value}
-            role="tab"
+            type="button" role="tab"
             aria-selected={active}
             onClick={() => onChange(tab.value)}
             className={cn(
               "inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
-              active ? "bg-card text-foreground shadow-xs ring-1 ring-border" : "text-muted-foreground hover:text-foreground"
+              active ? "bg-card text-primary shadow-xs ring-1 ring-border" : "text-muted-foreground hover:text-foreground"
             )}
           >
             {tab.label}

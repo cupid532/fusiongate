@@ -59,9 +59,10 @@ export function TrafficPlot({ usage }: { usage: TokenUsageResponse }) {
           ))}
           <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
             <defs>
-              <pattern id={pattern} width="1" height="100" patternUnits="userSpaceOnUse">
-                <path d="M0 0 V100" stroke="currentColor" strokeWidth=".27" opacity=".21" />
-              </pattern>
+              <linearGradient id={pattern} x1="0" y1="0" x2="0" y2="1">
+                <stop stopColor="currentColor" stopOpacity=".24" />
+                <stop offset="1" stopColor="currentColor" stopOpacity=".015" />
+              </linearGradient>
             </defs>
             <path d={`${path} L100 100 H0 Z`} fill={`url(#${pattern})`} />
             <path d={path} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" fill="none" />

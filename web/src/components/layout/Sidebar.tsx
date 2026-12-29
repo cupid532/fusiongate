@@ -90,6 +90,13 @@ export function Sidebar({
   onClose: () => void
   onSearch?: () => void
 }) {
+  const [compact, setCompact] = useState(() => {
+    try { return localStorage.getItem("fusiongate-compact") === "1" } catch { return false }
+  })
+  function toggleCompact() {
+    setCompact(!compact)
+    try { localStorage.setItem("fusiongate-compact", compact ? "0" : "1") } catch { /* Storage is optional. */ }
+  }
   const [version] = useState(() => document.querySelector('meta[name="fusiongate-version"]')?.getAttribute("content") ?? "")
   // The dev server serves the raw template, so the placeholder would show verbatim.
   const versionLabel = version.startsWith("{{") ? "开发版" : version
@@ -124,24 +131,25 @@ export function Sidebar({
         />
       )}
       <aside
+        data-compact={compact}
         aria-hidden={drawerHidden || undefined}
         {...(drawerHidden ? { inert: true } : {})}
         className={cn(
-          "console-sidebar fixed inset-y-0 left-0 z-40 flex w-[214px] flex-col px-3 transition-transform duration-150 md:translate-x-0",
+          "console-sidebar fixed inset-y-0 left-0 z-40 flex w-[min(84vw,280px)] md:w-[224px] flex-col px-3 transition-transform duration-150 md:translate-x-0",
           open ? "translate-x-0" : "-translate-x-full",
         )}
       >
         <div className="rail-head">
-          <a className="wordmark" href="#dashboard" onClick={onClose}>
+          <a className="wordmark" aria-label="FusionGate" href="#dashboard" onClick={onClose}>
             <img src={gate} width="30" height="30" alt="" />
-            FusionGate
+            <span>FusionGate</span>
           </a>
           <button type="button" onClick={onClose} aria-label="关闭导航" className="ml-auto p-1 md:hidden">
             <X size={18} />
           </button>
         </div>
         {onSearch && (
-          <button type="button" onClick={onSearch} className="rail-search">
+          <button type="button" onClick={onSearch} aria-label="快速查找" title="快速查找" className="rail-search">
             <Search size={15} />
             <span>快速查找</span>
             <kbd>{isMac ? "⌘ K" : "Ctrl K"}</kbd>
@@ -153,16 +161,19 @@ export function Sidebar({
               {section.title && <div className="rail-group">{section.title}</div>}
               {section.items.map((item) => (
                 <button type="button" key={item.page} onClick={() => onNavigate(item.page)}
-                  aria-current={item.page === page ? "page" : undefined} title={item.hint}>
+                  aria-current={item.page === page ? "page" : undefined} aria-label={item.label} title={compact ? item.label + " · " + item.hint : item.hint}>
                   <item.icon size={17} strokeWidth={1.65} />
-                  {item.label}
+                  <span>{item.label}</span>
                 </button>
               ))}
             </div>
           ))}
         </nav>
         <div className="rail-foot">
-          <PanelLeft size={15} />
+          <button type="button" className="rail-toggle hidden md:grid" onClick={toggleCompact}
+            aria-expanded={!compact} aria-label={compact ? "展开侧栏" : "收起侧栏"} title={compact ? "展开侧栏" : "收起侧栏"}>
+            <PanelLeft size={17} />
+          </button>
           <span>{versionLabel}</span>
           <button type="button" onClick={toggle} aria-label={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}
             title={theme === "dark" ? "切换到浅色主题" : "切换到深色主题"}>

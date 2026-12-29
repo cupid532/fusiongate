@@ -37,14 +37,26 @@ function HealthSummary({ providers }: { providers: Provider[] }) {
   if (!active.length) return <div className="plot-empty"><a href="#providers?new=1">暂无启用渠道，前往添加 →</a></div>
   return (
     <div className="health-body">
-      <div className="health-caption"><strong>{bands[0].count}</strong><span>/ {active.length} 个渠道健康</span></div>
-      <div className="channel-meter" aria-hidden="true">
-        {bands.map((b) => b.count > 0 && <span key={b.key} style={{ flex: b.count, backgroundColor: b.color }} />)}
-      </div>
-      <div className="health-legend">
-        {bands.map((b) => (
-          <span key={b.key}><i style={{ backgroundColor: b.color }} />{b.label}<b>{b.count}</b></span>
-        ))}
+      <div className="health-readout">
+        <div className="health-dial">
+          <svg viewBox="0 0 100 100" aria-hidden="true">
+            <circle cx="50" cy="50" r="44" fill="none" stroke="var(--muted)" strokeWidth="8" />
+            {bands.map((band, i) => {
+              const start = bands.slice(0, i).reduce((sum, b) => sum + b.count, 0)
+              const size = 100 * band.count / active.length
+              return band.count > 0 && <circle key={band.key} cx="50" cy="50" r="44" pathLength="100"
+                fill="none" stroke={band.color} strokeWidth="8" transform="rotate(-90 50 50)"
+                strokeDasharray={String(size === 100 ? 100 : size * .98) + " 100"}
+                strokeDashoffset={-100 * start / active.length} />
+            })}
+          </svg>
+          <div><strong>{bands[0].count}</strong> / {active.length}<span>渠道健康</span></div>
+        </div>
+        <div className="health-legend">
+          {bands.map((b) => (
+            <span key={b.key}><i style={{ backgroundColor: b.color }} />{b.label}<b>{b.count}</b></span>
+          ))}
+        </div>
       </div>
       {attention.length ? (
         <ul className="health-list">
@@ -133,7 +145,7 @@ export function Dashboard() {
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">网关概览</h1>
-          <p className="mt-1 text-sm text-muted-foreground">今日请求按 UTC 统计，概览指标每 30 秒更新。</p>
+          <p className="mt-1 text-sm text-muted-foreground">按 UTC 统计 · 每 30 秒更新</p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button variant="outline" onClick={() => go("requests")}>请求账本</Button>
@@ -174,7 +186,7 @@ export function Dashboard() {
       </div>
 
       <div className="overview-grid">
-        <section className="sheet">
+        <section className="sheet traffic-sheet">
           <div className="sheet-head">
             <h2>流量趋势 <small>UTC</small></h2>
             <div className="periods" role="group" aria-label="趋势与排行时段">

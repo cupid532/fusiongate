@@ -202,7 +202,7 @@ export default function App() {
     <div className="console-shell min-h-screen">
       <a className="skip-to-content" href="#main-content" onClick={(event) => { event.preventDefault(); document.getElementById("main-content")?.focus() }}>跳到正文</a>
       <Sidebar page={page} onNavigate={navigate} open={sidebarOpen} onClose={() => setSidebarOpen(false)} onSearch={() => setPaletteOpen(true)} />
-      <div className="md:ml-[214px]" {...(sidebarOpen ? { inert: true } : {})}>
+      <div className="console-workspace md:ml-[224px]" {...(sidebarOpen ? { inert: true } : {})}>
         <Topbar page={page} onMenu={() => setSidebarOpen(true)} onSearch={() => setPaletteOpen(true)} onRefresh={doRefresh} onLogout={doLogout} refreshing={refreshing} lastRefresh={lastRefresh} />
         <main id="main-content" tabIndex={-1} className="console-content mx-auto max-w-[1600px] px-4 py-6 pb-16 sm:px-6 md:px-8">
           <Suspense fallback={<PageFallback />}><div key={page} className="page-enter">{pageContent(page)}</div></Suspense>
