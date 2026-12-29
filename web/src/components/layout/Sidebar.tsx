@@ -120,7 +120,7 @@ export function Sidebar({
         <div
           onClick={onClose}
           aria-hidden="true"
-          className="fixed inset-0 z-30 bg-black/40 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-30 bg-slate-950/45 md:hidden"
         />
       )}
       <aside

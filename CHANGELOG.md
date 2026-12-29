@@ -1,5 +1,9 @@
 # Changelog
 
+## V4.02
+
+- Refine console contrast and motion, share live request clocks and pause display timers in hidden tabs.
+
 ## V4.01
 
 - Offer channel inheritance and named nodes in the Key egress menu. Preserve existing direct overrides until explicitly changed.

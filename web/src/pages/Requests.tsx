@@ -2,7 +2,7 @@ import { describeRequestReason } from "@/lib/error-messages"
 import { Fragment, useEffect, useMemo, useState } from "react"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { AnimatePresence, motion } from "motion/react"
-import { useAutoAnimate } from "@formkit/auto-animate/react"
+import { onSecond } from "@/lib/visible-clock"
 import { RefreshCw, Search, Trash2, Download, HardDrive, Save } from "lucide-react"
 import { api, apiDownload, saveBlob } from "@/lib/api"
 import { notifySuccess } from "@/lib/notify"
@@ -112,8 +112,7 @@ function ReasoningEffort({ value }: { value?: string }) {
 function LiveClock({ startIso, phase, stale }: { startIso: string; phase: "first" | "stream"; stale: boolean }) {
   const [tick, setTick] = useState(() => Date.now())
   useEffect(() => {
-    const t = window.setInterval(() => setTick(Date.now()), 1000)
-    return () => window.clearInterval(t)
+    return onSecond(() => setTick(Date.now()))
   }, [])
   const elapsed = Math.max(0, Math.floor((tick - new Date(startIso).getTime()) / 1000))
   const label = `${clockPad(Math.floor(elapsed / 60))}:${clockPad(elapsed % 60)}`
@@ -160,7 +159,6 @@ const PAGE_LIMIT = 100
 export function Requests() {
   const pageParams = usePageParams()
   const confirm = useConfirm()
-  const [animateParent] = useAutoAnimate({ duration: 200 })
   // Deep links (e.g. the overview's "24h 失败" tile) can preset status and range.
   const [status, setStatus] = useState<StatusFilter>(() => {
     const value = pageParams.get("status")
@@ -749,7 +747,7 @@ export function Requests() {
                     <th className="px-4 py-3 font-medium">费用</th>
                   </tr>
                 </thead>
-                <tbody ref={animateParent}>
+                <tbody>
                   {rows.map((r) => (
                     <Fragment key={r.id}>
                       <tr

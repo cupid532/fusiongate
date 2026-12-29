@@ -1,3 +1,4 @@
+import { onFiveSeconds } from "@/lib/visible-clock"
 import { useEffect, useState } from "react"
 import { Menu, LogOut, RefreshCw, Search, Server, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -30,9 +31,7 @@ export function Topbar({
       const s = Math.floor((Date.now() - lastRefresh) / 1000)
       setAgo(s < 10 ? "刚刚更新" : s < 60 ? `${s} 秒前更新` : s < 3600 ? `${Math.floor(s / 60)} 分钟前更新` : "超过 1 小时未刷新")
     }
-    tick()
-    const id = setInterval(tick, 5000)
-    return () => clearInterval(id)
+    return onFiveSeconds(tick)
   }, [lastRefresh])
 
   return (

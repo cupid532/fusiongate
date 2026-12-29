@@ -205,7 +205,7 @@ export default function App() {
       <div className="md:ml-[214px]" {...(sidebarOpen ? { inert: true } : {})}>
         <Topbar page={page} onMenu={() => setSidebarOpen(true)} onSearch={() => setPaletteOpen(true)} onRefresh={doRefresh} onLogout={doLogout} refreshing={refreshing} lastRefresh={lastRefresh} />
         <main id="main-content" tabIndex={-1} className="console-content mx-auto max-w-[1600px] px-4 py-6 pb-16 sm:px-6 md:px-8">
-          <Suspense fallback={<PageFallback />}>{pageContent(page)}</Suspense>
+          <Suspense fallback={<PageFallback />}><div key={page} className="page-enter">{pageContent(page)}</div></Suspense>
         </main>
       </div>
       <CommandPalette open={paletteOpen} onOpenChange={setPaletteOpen} onNavigate={navigate} theme={theme} onToggleTheme={toggle} onRefresh={doRefresh} onLogout={doLogout} />

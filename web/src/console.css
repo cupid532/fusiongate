@@ -35,10 +35,10 @@
 .rail-search { color: #bfc2c2; border: 1px solid #ffffff24; border-radius: 6px; background: #ffffff05; font-size: 12px; gap: 10px; padding: 0 10px; height: 34px; flex: none; }
 .rail-search kbd { margin-left: auto; font-family: inherit; font-size: 11px; color: #aaafaf; }
 .rail-nav { margin-top: 22px; min-height: 0; flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #55585a transparent; }
-.rail-nav button { width: 100%; height: 38px; gap: 13px; padding: 0 12px; border-radius: 5px; text-align: left; font-size: 13px; margin-bottom: 2px; position: relative; }
+.rail-nav button { width: 100%; height: 38px; gap: 11px; padding: 0 14px; border-radius: var(--radius); text-align: left; font-size: 13px; margin-bottom: 2px; position: relative; }
 .rail-nav button svg { color: #a5a9ab; }
 .rail-nav button:hover, .rail-search:hover, .rail-foot button:hover { background: #ffffff0d; color: #fff; }
-.rail-nav [aria-current] { background: #ffffff19; color: white; font-weight: 600; }
+.rail-nav [aria-current] { background: #ffffff14; color: white; font-weight: 600; }
 .rail-nav [aria-current]::before { content: ""; background: #ff753c; position: absolute; left: 0; height: 18px; width: 3px; border-radius: 1px; }
 .rail-nav [aria-current] svg { color: #ff804b; }
 .rail-group { margin: 20px 12px 7px; font-size: 11px; letter-spacing: .04em; gap: 12px; color: #999e9e; }
@@ -53,7 +53,7 @@
   .rail-foot { padding-block: 8px; }
 }
 .login-page { min-height: 100svh; display: grid; grid-template-columns: 46fr 54fr; }
-.login-print { display: flex; flex-direction: column; justify-content: space-between; background: #202224; color: #d4d5d5; padding-block: clamp(28px, 5vh, 70px); }
+.login-print { display: flex; flex-direction: column; justify-content: space-between; background: #182331; color: #d4d5d5; padding-block: clamp(28px, 5vh, 70px); }
 .login-print .wordmark, .login-stamp { margin-inline: clamp(28px, 4vw, 80px); }
 .login-print .wordmark { font-size: 25px; }
 .login-stamp { justify-content: space-between; font-size: 12px; letter-spacing: .06em; padding-top: 20px; border-top: 1px solid #ffffff26; }
@@ -82,7 +82,7 @@
 .key-figures span { display: flex; align-items: center; justify-content: space-between; font-size: 12px; color: var(--muted-foreground); }
 .key-figures a svg { opacity: .65; }
 .key-figures a:hover svg { color: var(--primary); opacity: 1; }
-.key-figures strong, .plot-values strong, .health-caption strong { font-weight: 550; font-size: 30px; letter-spacing: -.045em; line-height: 1.12; }
+.key-figures strong, .plot-values strong, .health-caption strong { font-weight: 600; font-size: 30px; letter-spacing: -.035em; line-height: 1.12; }
 .sheet-head { min-height: 56px; padding: 12px 20px; display: flex; gap: 8px; align-items: center; justify-content: space-between; }
 .sheet-head h2 { font-size: 15px; font-weight: 600; }
 .sheet-head small { font-size: 11px; color: var(--muted-foreground); margin-left: 5px; font-weight: 400; }
@@ -227,4 +227,38 @@
   .plot-values strong { font-size: 15px; }
   .wordmark { gap: 6px; }
   .login-print .wordmark { margin-left: 20px; }
+}
+
+:root {
+  --feedback: 120ms;
+  --settle: cubic-bezier(.2,.75,.25,1);
+  --surface-edge: 0 1px 2px rgb(15 32 55 / 5%), 0 4px 12px rgb(15 32 55 / 3%);
+}
+.sheet, .key-figures, .ledger-totals, .usage-totals {
+  border-radius: calc(var(--radius) + 4px);
+  box-shadow: var(--surface-edge);
+}
+.key-figures a { position: relative; }
+.key-figures a::after {
+  content: ""; position: absolute; inset: auto 20px 0;
+  height: 2px; background: var(--trace); opacity: 0;
+}
+.key-figures a:is(:hover,:focus-visible)::after { opacity: 1; }
+.console-topbar { box-shadow: 0 1px 3px rgb(15 32 55 / 4%); }
+.console-content thead th { font-weight: 600; }
+.console-content tbody tr:hover { background-color: color-mix(in srgb, var(--trace) 5%, var(--card)); }
+.console-dialog { box-shadow: 0 18px 64px rgb(4 12 25 / 22%); }
+@media (prefers-reduced-motion: no-preference) {
+  .rail-nav button, .rail-nav svg, .rail-search, .key-figures a, .key-figures a::after, .console-button {
+    transition: background-color var(--feedback), color var(--feedback), opacity var(--feedback), scale 80ms var(--settle);
+  }
+  .console-button:enabled:active { scale: .98; }
+  .console-sidebar { transition-duration: 220ms; transition-timing-function: var(--settle); }
+  .console-dialog[data-state=open] { animation-duration: 200ms; animation-timing-function: var(--settle); }
+  .console-dialog[data-state=closed] { animation-duration: 150ms; animation-timing-function: ease-in; }
+  .page-enter { animation: console-enter 180ms var(--settle); }
+}
+@keyframes console-enter {
+  from { opacity: .72; transform: translateY(4px); }
+  to { opacity: 1; transform: none; }
 }
