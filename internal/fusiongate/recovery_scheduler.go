@@ -389,7 +389,10 @@ func (a *App) recordRecoveryFault(ctx context.Context, scope, kind, reason strin
 	if scope == "" {
 		return
 	}
-	stamp := now()
+	failedAt := time.Now().UTC()
+	stamp := failedAt.Format(time.RFC3339Nano)
+	deadline := func(level int) string { return failedAt.Add(recoveryDelay(level)).Format(time.RFC3339Nano) }
+	// Use the pre-update level in the same atomic upsert, even for concurrent failures.
 	_, err := a.db.ExecContext(ctx, `
 INSERT INTO recovery_faults(scope,kind,provider_id,provider_key_id,route_id,model,protocol,status,reason,level,successes,probes,next_probe_at,created_at,updated_at)
 VALUES(?,?,?,?,?,?,?,?,?,1,0,0,?,?,?)
@@ -400,11 +403,15 @@ ON CONFLICT(scope) DO UPDATE SET
   level=CASE WHEN recovery_faults.status='healthy' THEN 1
              WHEN recovery_faults.level<5 THEN recovery_faults.level+1 ELSE 5 END,
   successes=0,
-  next_probe_at=excluded.next_probe_at,
+  next_probe_at=CASE WHEN recovery_faults.status='healthy' OR recovery_faults.level<1 THEN excluded.next_probe_at
+                     WHEN recovery_faults.level=1 THEN ?
+                     WHEN recovery_faults.level=2 THEN ?
+                     WHEN recovery_faults.level=3 THEN ?
+                     ELSE ? END,
   updated_at=excluded.updated_at`,
 		scope, kind, z.Provider.ID, z.ProviderKeyID, z.Route.ID, model, protocol, recoveryStatusLocked, reason,
-		time.Now().Add(recoveryDelay(1)).UTC().Format(time.RFC3339Nano), stamp, stamp,
-		recoveryStatusLocked, reason, time.Now().Add(recoveryDelay(1)).UTC().Format(time.RFC3339Nano), stamp)
+		deadline(1), stamp, stamp,
+		recoveryStatusLocked, deadline(2), deadline(3), deadline(4), deadline(5))
 	if err != nil {
 		a.log.Error("record recovery fault", "scope", scope, "error", err)
 	}

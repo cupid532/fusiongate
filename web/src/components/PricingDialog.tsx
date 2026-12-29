@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react"
+import { useEffect, useId, useState } from "react"
 import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { RefreshCw } from "lucide-react"
 import { api } from "@/lib/api"
@@ -16,7 +16,8 @@ const micros = (dollars: number) => Math.round(dollars * 1_000_000)
 const sourceLabel = (source?: string) => !source ? "未同步" : source === "manual" ? "手工定价" : source.includes("openrouter.ai") ? "OpenRouter 兜底" : "官网定价"
 
 function PriceInput({ label, value, onChange }: { label: string; value: number; onChange: (value: number) => void }) {
-  return <div className="flex flex-col gap-1.5"><Label>{label}</Label><Input type="number" min={0} step="0.001" value={value} onChange={(event) => onChange(Number(event.target.value))} /></div>
+  const id = useId()
+  return <div className="flex flex-col gap-1.5"><Label htmlFor={id}>{label}</Label><Input id={id} type="number" min={0} step="0.001" value={value} onChange={(event) => onChange(Number(event.target.value))} /></div>
 }
 
 export function PricingDialog({ open, onOpenChange, model, routes }: { open: boolean; onOpenChange: (value: boolean) => void; model: string; routes: Route[] }) {

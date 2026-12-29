@@ -171,6 +171,8 @@ describe("ProviderDialog passthrough", () => {
     fireEvent.click(screen.getByRole("button", { name: /API Keys/ }))
     const egress = await screen.findByRole("combobox", { name: "出口" })
     await waitFor(() => expect((egress as HTMLSelectElement).disabled).toBe(false))
+    expect(screen.getByRole("option", { name: "继承渠道默认出口" })).toBeTruthy()
+    expect(screen.getByRole("option", { name: "直连" })).toBeTruthy()
     fireEvent.change(egress, { target: { value } })
     expect(requests).toHaveLength(0)
     fireEvent.click(screen.getByRole("button", { name: "保存 Key" }))

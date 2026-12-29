@@ -1,5 +1,11 @@
 # Changelog
 
+## V4.00
+
+- Clear only finished requests and retain live ledger entries and key budgets. Schedule repeated failures at the configured recovery backoff.
+- Keep failed priority edits available for retry and associate pricing fields with their labels.
+- Exercise authenticated ledger operations, recovery, provider egress, routing exclusions and console workflows.
+
 ## V3.99
 
 - Shorten the Key egress label to “直连” and remove the repeated direct route in the effective egress display.

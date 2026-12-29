@@ -13,6 +13,7 @@ export function InlinePriorityEditor({ value, onSave, disabled }: InlinePriority
   const [editing, setEditing] = useState(false)
   const [draft, setDraft] = useState(String(value))
   const [saving, setSaving] = useState(false)
+  const [failed, setFailed] = useState(false)
   const inputRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
@@ -27,11 +28,14 @@ export function InlinePriorityEditor({ value, onSave, disabled }: InlinePriority
   }, [editing])
 
   function cancel() {
+    setFailed(false)
     setDraft(String(value))
     setEditing(false)
   }
 
   async function save() {
+    if (saving) return
+    setFailed(false)
     const next = Number(draft)
     if (!Number.isInteger(next) || next < 0) {
       setDraft(String(value))
@@ -45,6 +49,8 @@ export function InlinePriorityEditor({ value, onSave, disabled }: InlinePriority
     try {
       await onSave(next)
       setEditing(false)
+    } catch {
+      setFailed(true)
     } finally {
       setSaving(false)
     }
@@ -67,6 +73,7 @@ export function InlinePriorityEditor({ value, onSave, disabled }: InlinePriority
 
   return (
     <div className="flex items-center gap-1">
+      {failed && <span role="alert" className="text-xs text-destructive">保存失败，请重试</span>}
       <Input
         ref={inputRef}
         type="number"

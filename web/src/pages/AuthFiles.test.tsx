@@ -15,7 +15,8 @@ const claude = {
   health_check_status: "healthy", auth_status: "ready", auth_email: "a@example.com",
 } as unknown as Provider
 
-function mount(onExport: (body: unknown) => Response) {
+function mount(onExport: (body: unknown) => Response, patch?: (body: unknown) => Response) {
+  let provider = claude
   const calls: Array<{ url: string; method: string; body?: unknown }> = []
   const json = (value: unknown) => new Response(JSON.stringify(value), { headers: { "content-type": "application/json" } })
   vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -23,7 +24,12 @@ function mount(onExport: (body: unknown) => Response) {
     const method = (init?.method ?? "GET").toUpperCase()
     const body = init?.body ? JSON.parse(String(init.body)) : undefined
     calls.push({ url, method, body })
-    if (url === "/api/admin/providers") return json([claude])
+    if (url === "/api/admin/providers") return json([provider])
+    if (url === "/api/admin/providers/4" && method === "PATCH" && patch) {
+      const result = patch(body)
+      if (result.ok) provider = { ...provider, ...body }
+      return result
+    }
     if (url === "/api/admin/auth/export" && method === "POST") return onExport(body)
     return json([])
   }))
@@ -62,4 +68,19 @@ describe("sensitive credential export", () => {
       expect(exported?.body).toEqual({ provider_ids: [4], acknowledge_sensitive_export: true })
     })
   })
+})
+
+it("keeps priority editable after a failed save and permits retry", async () => {
+  const patch = vi.fn().mockReturnValueOnce(Response.json({error:{message:"busy"}},{status:503})).mockReturnValueOnce(Response.json({ok:true}))
+  mount(vi.fn(), patch)
+  const title = "点击修改优先级，数字越大越优先"
+  fireEvent.click(await screen.findByTitle(title))
+  const field = screen.getByRole<HTMLInputElement>("spinbutton", {name:"优先级"})
+  fireEvent.change(field,{target:{value:"7"}})
+  fireEvent.click(screen.getByLabelText("保存优先级"))
+  await screen.findByText("保存失败，请重试")
+  expect(field.value).toBe("7")
+  fireEvent.click(screen.getByLabelText("保存优先级"))
+  expect((await screen.findByTitle(title)).textContent).toBe("7")
+  expect(patch.mock.calls).toEqual([[{priority:7}],[{priority:7}]])
 })

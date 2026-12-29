@@ -552,8 +552,8 @@ export function Requests() {
                   // ledger routinely holds tens of thousands of them. A single
                   // native OK button was too easy to hit by reflex.
                   const ok = await confirm({
-                    title: "清空整个请求账本？",
-                    description: `将永久删除 ${(ledger?.rows ?? 0).toLocaleString()} 行请求记录（约 ${ledger?.used_mb ?? 0} MB），用量与费用统计会同时归零。此操作不可恢复，建议先导出备份。`,
+                    title: "清空已结束的请求记录？",
+                    description: "将永久删除所有已结束的请求记录。进行中的请求和密钥已用预算会保留。此操作不可恢复，建议先导出备份。",
                     destructive: true,
                     confirmLabel: "永久清空",
                     requireText: "清空账本",

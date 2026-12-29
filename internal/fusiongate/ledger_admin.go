@@ -114,7 +114,7 @@ func (a *App) ledgerClear(w http.ResponseWriter, r *http.Request, _ adminCtx) {
 		return
 	}
 	a.ledgerCleanupMu.Lock()
-	_, err := a.db.Exec(`DELETE FROM request_ledger`)
+	_, err := a.db.Exec(`DELETE FROM request_ledger WHERE completed_at IS NOT NULL`)
 	a.ledgerCleanupMu.Unlock()
 	if err != nil {
 		fail(w, http.StatusInternalServerError, "database_error", err.Error())

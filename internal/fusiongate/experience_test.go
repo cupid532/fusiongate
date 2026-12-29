@@ -134,6 +134,7 @@ func TestLiveRequestLedgerAndFirstByteTiming(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer a.Close()
+	console := signedInConsole(t, a)
 	providerID := insertTestProvider(t, a, "slow-stream", "openai_compatible", upstream.URL, "secret", 1, 1, "normalized", "any", 0, 3, 30)
 	insertTestRoute(t, a, providerID, "live-model", "live-model", "chat,stream", 1)
 	key := insertTestKey(t, a, false)
@@ -167,35 +168,33 @@ func TestLiveRequestLedgerAndFirstByteTiming(t *testing.T) {
 		t.Fatal("upstream was not reached")
 	}
 
-	initial := requestListForTest(t, a)
+	awaitRow := func(ready func(requestListRow) bool) []requestListRow {
+		t.Helper()
+		deadline := time.Now().Add(2 * time.Second)
+		for {
+			rows := requestListForTest(t, console)
+			if len(rows) == 1 && ready(rows[0]) {
+				return rows
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("ledger state did not converge: %+v", rows)
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+	initial := awaitRow(func(requestListRow) bool { return true })
 	if len(initial) != 1 || initial[0].Running != true || initial[0].CompletedAt != "" || initial[0].FirstByteMS.Valid {
 		t.Fatalf("initial ledger=%+v", initial)
 	}
 
 	time.Sleep(80 * time.Millisecond)
 	releaseFirstByte <- struct{}{}
-	deadline := time.Now().Add(2 * time.Second)
-	for {
-		a.flushLedgerWrites()
-		var first sql.NullInt64
-		current := requestListForTest(t, a)
-		if len(current) > 0 {
-			first = current[0].FirstByteMS
-		}
-		if first.Valid {
-			if first.Int64 < 50 {
-				t.Fatalf("first_byte_ms=%d, expected delayed first byte", first.Int64)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("first byte timing was not recorded")
-		}
-		time.Sleep(10 * time.Millisecond)
+	mid := awaitRow(func(r requestListRow) bool { return r.FirstByteMS.Valid })
+	if mid[0].FirstByteMS.Int64 < 50 {
+		t.Fatalf("expected delayed first byte: %+v", mid)
 	}
-
-	a.flushLedgerWrites()
-	mid := requestListForTest(t, a)
+	console("POST", "ledger/clear", "", 200)
+	mid = requestListForTest(t, console)
 	if len(mid) != 1 || !mid[0].Running || !mid[0].FirstByteMS.Valid {
 		t.Fatalf("mid-flight ledger=%+v", mid)
 	}
@@ -209,8 +208,7 @@ func TestLiveRequestLedgerAndFirstByteTiming(t *testing.T) {
 		t.Fatalf("gateway status=%d body=%s", rec.Code, rec.Body.String())
 	}
 
-	a.flushLedgerWrites()
-	final := requestListForTest(t, a)
+	final := awaitRow(func(r requestListRow) bool { return !r.Running })
 	if len(final) != 1 || final[0].Running || final[0].CompletedAt == "" || !final[0].Success || !final[0].FirstByteMS.Valid {
 		t.Fatalf("final ledger=%+v", final)
 	}
@@ -227,13 +225,9 @@ type requestListRow struct {
 	LatencyMS   int64         `json:"latency_ms"`
 }
 
-func requestListForTest(t *testing.T, a *App) []requestListRow {
+func requestListForTest(t *testing.T, console consoleCall) []requestListRow {
 	t.Helper()
-	rec := httptest.NewRecorder()
-	a.requests(rec, httptest.NewRequest(http.MethodGet, "/api/admin/requests", nil), adminCtx{})
-	if rec.Code != http.StatusOK {
-		t.Fatalf("requests status=%d body=%s", rec.Code, rec.Body.String())
-	}
+	rec := console("GET", "requests", "", 200)
 	var payload struct {
 		Items []struct {
 			Running     bool   `json:"running"`

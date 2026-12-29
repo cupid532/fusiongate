@@ -1,11 +1,10 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react"
+import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { Routes } from "./Routes"
 
 vi.mock("@/components/ui/confirm", () => ({ useConfirm: () => vi.fn(async () => false), useConfirmDelete: () => vi.fn(async () => false) }))
 vi.unmock("@/components/ModelAliasManager")
-vi.mock("@/components/PricingDialog", () => ({ PricingDialog: () => null }))
 vi.mock("@/components/RouteDialog", () => ({ RouteDialog: () => null }))
 
 const routeRows = [0, 1, 2, undefined].map((eligible, i) => ({
@@ -98,4 +97,31 @@ describe("Routes passthrough routing status", () => {
     expect(await screen.findByText("优先级固定（按渠道优先级从高到低）")).toBeTruthy()
     expect(screen.queryByText("路由设置读取失败")).toBeNull()
   })
+})
+
+it("saves the model input price in micros and shows the refreshed value", async () => {
+  let saved: number | undefined
+  vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input), "http://localhost").pathname
+    if (path === "/api/admin/routes") return response([{ ...routeRows[0], input_price_micros: saved ?? 0 }])
+    if (path === "/api/admin/routing") return response({ strategy: "priority_failover" })
+    if (path === "/api/admin/pricing") return response({ status: {}, interval: "0s", sources: [] })
+    if (path === "/api/admin/models/model-0/pricing" && init?.method === "PATCH") {
+      saved = JSON.parse(String(init.body)).input_price_micros
+      return response({ok:true})
+    }
+    return response([])
+  }))
+  mount()
+  async function openPrice() {
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "model-0 模型组操作" }), {button:0,ctrlKey:false})
+    fireEvent.click(await screen.findByText("设置定价"))
+    return screen.findByRole<HTMLInputElement>("spinbutton", {name:"输入（$ / 1M）"})
+  }
+  fireEvent.change(await openPrice(), {target:{value:"1.25"}})
+  fireEvent.click(screen.getByText("保存手工价格"))
+  await waitFor(() => expect(saved).toBe(1250000))
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
+  const input = await openPrice()
+  await waitFor(() => expect(input.value).toBe("1.25"))
 })
