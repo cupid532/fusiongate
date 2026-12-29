@@ -1,5 +1,9 @@
 # Changelog
 
+## V4.01
+
+- Offer channel inheritance and named nodes in the Key egress menu. Preserve existing direct overrides until explicitly changed.
+
 ## V4.00
 
 - Clear only finished requests and retain live ledger entries and key budgets. Schedule repeated failures at the configured recovery backoff.

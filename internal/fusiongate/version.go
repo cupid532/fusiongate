@@ -1,7 +1,7 @@
 package fusiongate
 
 // Version is the user-visible FusionGate release version.
-const Version = "V4.00"
+const Version = "V4.01"
 
 // BuildRevision is injected by release builds so a running process can be
 // matched to the exact source commit, not just the user-visible version.

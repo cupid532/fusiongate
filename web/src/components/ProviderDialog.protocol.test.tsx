@@ -157,14 +157,14 @@ describe("ProviderDialog passthrough", () => {
   })
 
   it.each([
-    ["direct", { egress_mode: "direct", ip_pool_node_id: 0 }],
+    ["inherit", { egress_mode: "inherit", ip_pool_node_id: 0 }],
     ["node:8", { egress_mode: "node", ip_pool_node_id: 8 }],
   ])("explicitly saves Key egress %s without modifying model policy", async (value, expected) => {
     setup()
     vi.stubGlobal("fetch", vi.fn(async (input: RequestInfo | URL, options?: RequestInit) => {
       const url = String(input)
       if (options?.body) requests.push({ url, body: JSON.parse(String(options.body)) })
-      const body = url.endsWith("/keys") ? [{ id: 3, name: "主 Key", key_hint: "***", enabled: true, health_check_enabled: true, egress_mode: "inherit", cost_multiplier: 1, models: [] }] : url.endsWith("/ip-pool") ? [{ id: 8, name: "出口节点", protocol: "socks5", enabled: true }] : []
+      const body = url.endsWith("/keys") ? [{ id: 3, name: "主 Key", key_hint: "***", enabled: true, health_check_enabled: true, egress_mode: value === "inherit" ? "direct" : "inherit", cost_multiplier: 1, models: [] }] : url.endsWith("/ip-pool") ? [{ id: 8, name: "出口节点", protocol: "socks5", enabled: true }] : []
       return new Response(JSON.stringify(body), { status: 200, headers: { "content-type": "application/json" } })
     }))
     show(provider())
@@ -172,7 +172,8 @@ describe("ProviderDialog passthrough", () => {
     const egress = await screen.findByRole("combobox", { name: "出口" })
     await waitFor(() => expect((egress as HTMLSelectElement).disabled).toBe(false))
     expect(screen.getByRole("option", { name: "继承渠道默认出口" })).toBeTruthy()
-    expect(screen.getByRole("option", { name: "直连" })).toBeTruthy()
+    expect(screen.queryByRole("option", { name: "直连" })).toBeNull()
+    if (value === "inherit") expect((egress as HTMLSelectElement).selectedOptions[0].textContent).toBe("保持现有设置")
     fireEvent.change(egress, { target: { value } })
     expect(requests).toHaveLength(0)
     fireEvent.click(screen.getByRole("button", { name: "保存 Key" }))
